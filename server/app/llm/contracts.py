@@ -10,6 +10,8 @@ from pydantic import AnyHttpUrl, Field, model_validator
 from app.schemas import PrivacyLevel
 from app.schemas.common import StrictModel, TokenName
 
+MAX_COMPLETION_TOOLS = 32
+
 
 class LLMRoute(StrEnum):
     DIALOGUE = "dialogue"
@@ -79,7 +81,9 @@ class CompletionRequest(StrictModel):
     temperature: Annotated[float, Field(ge=0, le=2)] = 0.7
     json_mode: bool = False
     # 工具目录随能力增长（设备/助手/情境工具合计已 >16），上限只做卫生约束
-    tools: Annotated[list[ToolDefinition], Field(max_length=32)] = Field(default_factory=list)
+    tools: Annotated[list[ToolDefinition], Field(max_length=MAX_COMPLETION_TOOLS)] = Field(
+        default_factory=list
+    )
     tool_choice: Literal["auto", "none"] = "auto"
 
 

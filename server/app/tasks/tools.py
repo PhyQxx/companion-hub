@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.llm import ToolDefinition
-from app.schemas.common import PrivacyLevel
+from app.schemas.common import PrivacyLevel, persistent_privacy_levels
 from app.tasks.models import RepeatKind, TaskKind, TaskStatus, TaskTrigger, TaskView
 from app.tasks.store import TaskStore
 from app.tools.contracts import ToolContext, ToolResult
@@ -217,7 +217,9 @@ class ReminderListTool:
         if context.user_id is None:
             return self._failure("user_context_missing", started)
         status = None if args.status == "all" else TaskStatus(args.status)
-        tasks = await self._store.list_tasks(context.user_id, status=status)
+        tasks = await self._store.list_tasks(
+            context.user_id, status=status, max_privacy_level=context.privacy_level
+        )
         reminders = [task for task in tasks if task.kind == TaskKind.REMINDER]
         trimmed = reminders[: self._MAX_RETURNED]
         return ToolResult(
@@ -240,6 +242,109 @@ class ReminderListTool:
         )
 
 
+class TaskStatusArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    task_id: UUID | None = None
+    title: Annotated[str, Field(min_length=1, max_length=320)] | None = None
+
+
+class TaskStatusTool:
+    name = "task_status"
+    description = (
+        "查询本人任务状态和最近一次提醒结果，包括会后确认创建的行动项。"
+        "已知任务编号传 task_id，按名称查传 title；两项都不传则列最近任务。"
+        "提醒通道回执只代表通道确认，不能证明用户已阅读或事项已办完。"
+    )
+    arguments_model: type[BaseModel] = TaskStatusArgs
+    runs_local = True
+    max_privacy_level = PrivacyLevel.L1
+
+    def __init__(self, store: TaskStore, *, timezone_name: str) -> None:
+        self._store = store
+        self._timezone = timezone_name
+
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=self.name,
+            description=self.description,
+            parameters=TaskStatusArgs.model_json_schema(),
+        )
+
+    async def execute(self, arguments: BaseModel, context: ToolContext) -> ToolResult:
+        args = cast(TaskStatusArgs, arguments)
+        if context.user_id is None or context.privacy_level != PrivacyLevel.L1:
+            return ToolResult(
+                ok=False, tool_name=self.name, reason_code="task_status_unavailable", latency_ms=0
+            )
+        if args.title is not None and (args.task_id is not None or not args.title.strip()):
+            return ToolResult(
+                ok=False, tool_name=self.name, reason_code="invalid_arguments", latency_ms=0
+            )
+        if args.task_id is not None:
+            try:
+                task = await self._store.get_task(context.user_id, args.task_id)
+            except LookupError:
+                return ToolResult(
+                    ok=False, tool_name=self.name, reason_code="task_not_found", latency_ms=0
+                )
+            if task.privacy_level not in persistent_privacy_levels(context.privacy_level):
+                return ToolResult(
+                    ok=False, tool_name=self.name, reason_code="task_not_found", latency_ms=0
+                )
+            tasks = [task]
+        else:
+            tasks = await self._store.list_tasks(
+                context.user_id,
+                title_contains=args.title.strip() if args.title else None,
+                max_privacy_level=context.privacy_level,
+                limit=20,
+            )
+        return ToolResult(
+            ok=True,
+            tool_name=self.name,
+            latency_ms=0,
+            data={
+                "tasks": [
+                    {
+                        **_task_summary(task, self._timezone),
+                        "kind": task.kind,
+                        "reminder_delivery": _reminder_delivery(task),
+                    }
+                    for task in tasks
+                ],
+                "note": "通道确认仅证明提醒投递，不能证明用户已阅读或事项已办完。",
+            },
+        )
+
+
+def _reminder_delivery(task: TaskView) -> dict[str, object]:
+    delivery = task.last_delivery or {}
+    channels = delivery.get("channels")
+    reason = delivery.get("reason_code")
+    outcome = delivery.get("outcome")
+    if outcome == "unknown" or (outcome is None and reason == "interrupted"):
+        status = "unknown"
+    elif isinstance(channels, list) and channels:
+        status = "channel_confirmed"
+    elif outcome == "claimed":
+        status = "in_progress"
+    elif outcome in ("not_started", "returned") or reason:
+        status = "not_delivered"
+    elif task.next_fire_at is not None or (
+        task.status == TaskStatus.ACTIVE and task.trigger.type == "event"
+    ):
+        status = "scheduled"
+    else:
+        status = "no_receipt"
+    return {
+        "status": status,
+        "channels": channels if isinstance(channels, list) else [],
+        "reason_code": reason,
+        "last_fired_at": task.last_fired_at.isoformat() if task.last_fired_at else None,
+    }
+
+
 class ReminderCancelArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -249,6 +354,7 @@ class ReminderCancelArgs(BaseModel):
     title: Annotated[str, Field(min_length=1, max_length=320)] | None = None
     # done=事项已办完；cancel=不想要这条提醒了。两者都会停止后续触发
     mark: Literal["cancel", "done"] = "cancel"
+    kind: Literal["reminder", "task"] = "reminder"
 
 
 class ReminderCancelTool:
@@ -257,6 +363,7 @@ class ReminderCancelTool:
         "关闭用户的某条提醒（用户说「这个提醒不要了/关掉/已经去过了/取消那条」时使用）。"
         "用户直接说了提醒名称时传 title 即可，系统会在生效提醒里做精确→包含匹配，"
         "无需先调用 reminder_list；已知任务 id 时传 task_id 精确指定。"
+        "关闭会议行动项等任务时传 kind=task。"
         "唯一命中即关闭；多个命中会返回候选列表，需向用户确认关哪条；"
         "没有命中则如实告知未找到。mark=done 表示事项已完成，默认 cancel。"
     )
@@ -295,7 +402,7 @@ class ReminderCancelTool:
                 started,
                 {"changed": False, "reason_detail": "task_id 与 title 必须二选一"},
             )
-        matches, reason = await self._resolve(context.user_id, args)
+        matches, reason = await self._resolve(context.user_id, args, context.privacy_level)
         if reason is not None:
             return self._failure(reason, started, {"changed": False})
         if not matches:
@@ -317,7 +424,7 @@ class ReminderCancelTool:
                 },
             )
         target = matches[0]
-        if target.status != TaskStatus.ACTIVE:
+        if target.status not in {TaskStatus.ACTIVE, TaskStatus.FIRING}:
             return ToolResult(
                 ok=True,
                 tool_name=self.name,
@@ -359,7 +466,7 @@ class ReminderCancelTool:
         )
 
     async def _resolve(
-        self, user_id: UUID, args: ReminderCancelArgs
+        self, user_id: UUID, args: ReminderCancelArgs, privacy: PrivacyLevel
     ) -> tuple[list[TaskView], str | None]:
         """解析关闭目标：按 id 直取；按标题在生效提醒中匹配。"""
         if args.task_id is not None:
@@ -371,6 +478,8 @@ class ReminderCancelTool:
                 task = await self._store.get_task(user_id, task_id)
             except LookupError:
                 return [], "task_not_found"
+            if task.privacy_level not in persistent_privacy_levels(privacy):
+                return [], "task_not_found"
             if task.source == "pnkx":
                 # pnkx 是外部真源，本地关闭会造成双端状态漂移，拒绝改走镜像协议
                 return [], "external_mirror_unsupported"
@@ -378,8 +487,10 @@ class ReminderCancelTool:
         assert args.title is not None
         active = [
             task
-            for task in await self._store.list_tasks(user_id, status=TaskStatus.ACTIVE)
-            if task.kind == TaskKind.REMINDER and task.source != "pnkx"
+            for task in await self._store.list_tasks(
+                user_id, status=TaskStatus.ACTIVE, max_privacy_level=privacy
+            )
+            if task.kind == TaskKind(args.kind) and task.source != "pnkx"
         ]
         wanted = args.title.strip().casefold()
         exact = [task for task in active if task.title.strip().casefold() == wanted]

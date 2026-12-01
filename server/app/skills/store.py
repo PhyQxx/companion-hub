@@ -579,7 +579,7 @@ class SkillStore:
             }
             return _draft_view(item)
 
-    async def approve_draft(self, draft_id: UUID) -> SkillView:
+    async def approve_draft(self, draft_id: UUID, *, enable: bool = False) -> SkillView:
         try:
             async with self._database.sessions.begin() as session:
                 item = await session.get(SkillDraftRecord, draft_id, with_for_update=True)
@@ -603,12 +603,39 @@ class SkillStore:
                     )
                 else:
                     skill = await self._create_in_session(session, document, source="generated")
+                if enable:
+                    record = await session.get(SkillRecord, skill.id, with_for_update=True)
+                    assert record is not None
+                    record.enabled = True
+                    record.updated_at = datetime.now(UTC)
+                    skill = _view(record)
                 item.status = "approved"
                 item.skill_id = skill.id
                 item.reviewed_at = datetime.now(UTC)
                 return skill
         except IntegrityError as error:
             raise ValueError("skill_name_exists") from error
+
+    async def enable_approved_draft(self, draft_id: UUID) -> SkillView:
+        """Enable only the version that was approved for this draft."""
+        async with self._database.sessions.begin() as session:
+            draft = await session.get(SkillDraftRecord, draft_id, with_for_update=True)
+            if draft is None or draft.status != "approved" or draft.skill_id is None:
+                raise LookupError("skill_draft_not_found")
+            record = await session.get(SkillRecord, draft.skill_id, with_for_update=True)
+            if record is None:
+                raise LookupError("skill_not_found")
+            current = _view(record)
+            document = SkillDocument.model_validate(draft.document).model_copy(
+                update={"name": current.name}
+            )
+            expected_version = 1 if draft.base_version is None else draft.base_version + 1
+            if current.version != expected_version or current.document != document:
+                raise ValueError("skill_version_changed")
+            if not record.enabled:
+                record.enabled = True
+                record.updated_at = datetime.now(UTC)
+            return _view(record)
 
     async def revise(
         self,

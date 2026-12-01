@@ -26,6 +26,7 @@ from app.harness.context import ContextBlocks, ContextReference
 from app.ids import uuid7
 from app.integrations.mcp.chat_tools import McpReadToolHandler
 from app.llm import CompletionRequest, LLMRoute
+from app.llm.contracts import MAX_COMPLETION_TOOLS
 from app.memory import MemoryHit, MemoryRetriever, RetrievalResult
 from app.persona import PersonaConfig
 from app.runs.chat_parent import require_chat_parent, validate_parent
@@ -52,7 +53,7 @@ from app.tools import (
     weather_tool_definition,
 )
 
-from .agent_loop import _aware
+from .agent_loop import _aware, _is_calendar_mail_request
 from .capabilities import (
     RuntimeActionCapability,
     render_reality_grounding,
@@ -167,8 +168,10 @@ def _device_tool_ready(
     if name in {
         "reminder_create",
         "reminder_list",
+        "task_status",
         "reminder_cancel",
         "calendar_create",
+        "calendar_conflicts",
         "contact_save",
         "contact_query",
         "workflow_save",
@@ -887,6 +890,19 @@ class TurnLifecycleHandlers:
             # 只读联网搜索：仅 L0/L1，查询词外发（工具内自守 L2）
             tool_names = (*tool_names, service._web_search.name)
             tool_definitions.append(service._web_search.definition())
+        if len(tool_definitions) > MAX_COMPLETION_TOOLS:
+            # Keep the existing order unless the current request explicitly needs the new flow.
+            priority: set[str] = set()
+            if _is_calendar_mail_request(text):
+                priority.update({"calendar_conflicts", "contact_query", "mail_send"})
+            elif any(word in text for word in ("日程", "日历", "会议")) and "冲突" in text:
+                priority.add("calendar_conflicts")
+            if any(word in text for word in ("任务", "行动项", "提醒", "待办")):
+                priority.add("task_status")
+            tool_definitions = sorted(tool_definitions, key=lambda tool: tool.name not in priority)[
+                :MAX_COMPLETION_TOOLS
+            ]
+            tool_names = tuple(tool.name for tool in tool_definitions)
         card_skill_unavailable = _has_pnkx_card_intent(text) and not skill_handlers
         blocks = ContextBlocks(
             time=time_block,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from hashlib import sha256
@@ -47,6 +47,9 @@ def _commute_source(event_id: UUID | None, title: str) -> str:
     return "commute:title-sha256:" + sha256(title.encode("utf-8")).hexdigest()
 
 
+QuietCounts = Callable[[UUID, datetime, datetime], Awaitable[tuple[int, int]]]
+
+
 class DailyBriefCollector:
     def __init__(
         self,
@@ -59,6 +62,7 @@ class DailyBriefCollector:
         contact_store: ReportContactQuery | None = None,
         weather_fetcher: BriefWeatherFetcher | None = None,
         commute_fetcher: BriefCommuteFetcher | None = None,
+        quiet_counts: QuietCounts | None = None,
     ) -> None:
         self._tasks = task_store
         self._goals = cognitive_store
@@ -68,6 +72,7 @@ class DailyBriefCollector:
         self._contacts = contact_store
         self._weather = weather_fetcher
         self._commute = commute_fetcher
+        self._quiet_counts = quiet_counts
 
     async def collect_facts(self, user_id: UUID, *, brief_date: date) -> list[BriefFact]:
         day_start = datetime.combine(brief_date, dt_time.min, tzinfo=self._tz)
@@ -247,6 +252,21 @@ class DailyBriefCollector:
                     source=f"goal:{goal.id}",
                 )
             )
+        if self._quiet_counts is not None:
+            merged, quiet = await self._quiet_counts(
+                user_id, (day_start - timedelta(days=1)).astimezone(UTC), day_start.astimezone(UTC)
+            )
+            if merged or quiet:
+                facts.append(
+                    _fact(
+                        kind="quiet",
+                        text=(
+                            f"昨日合并了 {merged} 条重复信号，{quiet} 项保持静默。"
+                            "可在对话中问“为什么提醒我”查看近期决策。"
+                        ),
+                        source=f"cognition:quiet:{(brief_date - timedelta(days=1)).isoformat()}",
+                    )
+                )
         return facts
 
 
@@ -281,6 +301,7 @@ def compose_brief_text(brief_date: date, facts: list[BriefFact]) -> str:
     if goals:
         lines.append(f"到期承诺（{len(goals)}）：")
         lines.extend(f"· {item}" for item in goals)
+    lines.extend(fact.text for fact in facts if fact.kind == "quiet")
     if not tasks and not goals and not contact_dates and not events and not commute:
         lines.append("今天没有到期的任务或承诺。")
     text = "\n".join(lines)

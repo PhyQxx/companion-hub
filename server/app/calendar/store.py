@@ -120,6 +120,7 @@ class CalendarStore:
         starts_at: datetime,
         ends_at: datetime,
         exclude_event_id: UUID | None = None,
+        limit: int | None = None,
     ) -> list[CalendarEventView]:
         """半开区间重叠（首尾相接不算冲突）。"""
         query = select(CalendarEventRecord).where(
@@ -130,7 +131,7 @@ class CalendarStore:
         )
         if exclude_event_id is not None:
             query = query.where(CalendarEventRecord.id != exclude_event_id)
-        query = query.order_by(CalendarEventRecord.starts_at)
+        query = query.order_by(CalendarEventRecord.starts_at, CalendarEventRecord.id).limit(limit)
         async with self._database.sessions() as session:
             records = (await session.execute(query)).scalars().all()
         return [_to_view(record) for record in records]

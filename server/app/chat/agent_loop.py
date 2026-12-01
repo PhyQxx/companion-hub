@@ -17,7 +17,7 @@ from app.harness.budget import BudgetDenied, budget_scope, tool_budget_scope
 from app.harness.guarded_call import guarded_inline_call
 from app.harness.loop import CompletionFrame, LoopOutcome, run_agent_loop
 from app.harness.run_trace import run_trace_scope
-from app.llm import CompletionRequest, CompletionResult, LLMMessage, ToolCall
+from app.llm import CompletionRequest, CompletionResult, LLMMessage, ToolCall, ToolDefinition
 from app.llm.provider import EnvSecretProvider, absorb_text_tool_calls
 from app.llm.text_tool_calls import MAX_TEXT_TOOL_CALLS
 from app.memory.attribution import evidence_used_in_text
@@ -54,9 +54,11 @@ MULTI_CALL_SAFE_TOOLS = frozenset(
         "mail_attachments",
         "mail_sent",
         "contact_query",
+        "calendar_conflicts",
         "commute_check",
         "focus_status",
         "reminder_list",
+        "task_status",
         "inspect_webpage",
         "fetch_webpage",
         "web_search",
@@ -66,6 +68,28 @@ MULTI_CALL_SAFE_TOOLS = frozenset(
         "pnkx_read_life",
     }
 )
+
+
+def _is_calendar_mail_request(text: str) -> bool:
+    return (
+        "冲突" in text
+        and "邮件" in text
+        and any(word in text for word in ("日程", "会议", "日历"))
+        and any(word in text for word in ("草拟", "草稿", "起草", "拟一封"))
+    )
+
+
+def _calendar_mail_tools(text: str, request: CompletionRequest) -> list[ToolDefinition]:
+    if request.tool_choice != "auto" or not _is_calendar_mail_request(text):
+        return []
+    names = {tool.name for tool in request.tools}
+    if not {"calendar_conflicts", "mail_send"} <= names:
+        return []
+    return [
+        tool
+        for tool in request.tools
+        if tool.name in {"calendar_conflicts", "contact_query", "mail_send"}
+    ]
 
 
 def _aware(value: datetime) -> datetime:
@@ -257,6 +281,7 @@ def _tool_label(tool_name: str) -> str:
         "pnkx_delete_life": "正在删除 pnkx 生活数据…",
         "reminder_create": "正在创建提醒…",
         "reminder_list": "正在查看提醒列表…",
+        "task_status": "正在核对任务与提醒回执…",
         "reminder_cancel": "正在关闭提醒…",
         "calendar_create": "正在创建日程…",
         "contact_save": "正在保存联系人…",
@@ -265,7 +290,8 @@ def _tool_label(tool_name: str) -> str:
         "focus_status": "正在查看专注状态…",
         "contact_query": "正在查找联系人…",
         "mail_read": "正在读取邮箱…",
-        "mail_send": "正在发送邮件…",
+        "mail_send": "正在准备邮件预览…",
+        "calendar_conflicts": "正在核对日程冲突…",
         "mail_sent": "正在查发送记录…",
         "delegate_task": "正在转入后台处理…",
         "propose_action": "正在草拟待确认的操作…",
@@ -286,6 +312,30 @@ class AgentLoopHandlers:
         on_delta: Callable[[str], Awaitable[None]] | None = None,
         on_tool_event: Callable[[dict[str, object]], Awaitable[None]] | None = None,
     ) -> LoopOutcome[ToolExecution]:
+        request = pending.request
+        rounds = pending.config.tools.max_tool_rounds
+        scenario_tools = _calendar_mail_tools(pending.user_message.content, request)
+        if scenario_tools:
+            request = request.model_copy(
+                update={
+                    "tools": [tool for tool in scenario_tools if tool.name == "calendar_conflicts"],
+                }
+            )
+            rounds = max(rounds, 3)
+
+        def normalize(request: CompletionRequest, result: CompletionResult) -> CompletionResult:
+            result = absorb_text_tool_calls(request, result)
+            if not scenario_tools:
+                return result
+            allowed = {tool.name for tool in request.tools}
+            return result.model_copy(
+                update={
+                    "tool_calls": [
+                        call for call in result.tool_calls if call.function.name in allowed
+                    ],
+                }
+            )
+
         async def complete(request: CompletionRequest, final: bool) -> CompletionFrame:
             try:
                 await self._service._validate_context(pending)
@@ -365,6 +415,20 @@ class AgentLoopHandlers:
             executions: list[ToolExecution],
             allow_tools: bool,
         ) -> CompletionRequest:
+            if scenario_tools:
+                calendar_result = next(
+                    (
+                        item.result
+                        for item in executions
+                        if item.result.tool_name == "calendar_conflicts"
+                    ),
+                    None,
+                )
+                if calendar_result is not None:
+                    if calendar_result.ok and calendar_result.data.get("conflicts"):
+                        request = request.model_copy(update={"tools": scenario_tools})
+                    else:
+                        allow_tools = False
             return self.tool_followup_request(
                 request, result, executions, allow_followup_tools=allow_tools
             )
@@ -377,6 +441,16 @@ class AgentLoopHandlers:
             # model followup. Receipt policy is application-owned, not harness.
             if on_delta is not None and receipt.tool_name.startswith("pnkx_"):
                 return _render_pnkx_tool_reply(receipt)
+            if (
+                scenario_tools
+                and receipt.tool_name == "mail_send"
+                and receipt.ok
+                and receipt.data.get("confirmation_required") is True
+            ):
+                return (
+                    "查到日程冲突，已准备改期邮件草稿。"
+                    "请在邮件卡片核对收件人和正文后再决定是否发送。"
+                )
             return _render_mail_send_receipt(receipt)
 
         def check_cancelled() -> None:
@@ -389,10 +463,10 @@ class AgentLoopHandlers:
                     await on_delta(chunk)
 
         return await run_agent_loop(
-            pending.request,
-            max_tool_rounds=pending.config.tools.max_tool_rounds,
+            request,
+            max_tool_rounds=rounds,
             complete=complete,
-            normalize=absorb_text_tool_calls,
+            normalize=normalize,
             execute=execute,
             followup=followup,
             direct_reply=direct_reply,

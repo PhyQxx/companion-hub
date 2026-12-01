@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue';
 import { AdminApi } from '@aria/shared';
-const props = defineProps<{ meeting: { id: string; status: string; participants: string[]; transcript_segments?: Array<{ speaker: string; text: string }>; action_items: Array<{ title: string; status: string }> } }>();
+const props = defineProps<{ meeting: { id: string; status: string; participants: string[]; transcript_segments?: Array<{ speaker: string; text: string }>; action_items: Array<{ title: string; status: string; task_id?: string | null; due_at?: string | null }> } }>();
 const emit = defineEmits<{ updated: [] }>();
 const api = inject('adminApi') as AdminApi;
 const text = ref(''); const speaker = ref('我'); const busy = ref(false); const error = ref('');
@@ -28,7 +28,12 @@ async function call(path: string, body: unknown = {}) {
     <el-button :disabled="busy || !meeting.transcript_segments?.length || !!text.trim()" @click="call('finish')">结束并生成摘要</el-button>
   </div>
   <div v-for="(item, index) in meeting.action_items" :key="index">
-    <template v-if="item.status !== 'created' && meeting.status === 'completed'">
+    <template v-if="item.status === 'created'">
+      <p>{{ item.title }} · 已创建任务</p>
+      <p v-if="item.due_at">提醒时间 {{ new Date(item.due_at).toLocaleString() }}</p>
+      <p v-if="item.task_id">任务编号 <code>{{ item.task_id }}</code></p>
+    </template>
+    <template v-else-if="meeting.status === 'completed'">
       <p>{{ item.title }}</p><el-date-picker v-model="dates[index]" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" placeholder="选择任务截止时间" />
       <el-button :disabled="busy || !dates[index]" @click="call(`actions/${index}/confirm`, { due_at: dates[index] })">确认创建任务</el-button>
     </template>

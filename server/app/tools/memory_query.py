@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -73,6 +74,9 @@ class MemoryLookupTool:
         allowed = persistent_privacy_levels(context.privacy_level)
         if not allowed:
             return self.result(False, reason="privacy_no_persistent")
+        at = context.current_time or datetime.now(UTC)
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=UTC)
         if args.memory_id is not None:
             try:
                 entry = await self._store.get(args.memory_id, user_id=context.user_id)
@@ -81,7 +85,43 @@ class MemoryLookupTool:
             if not self._eligible(entry, allowed):
                 # 隐私/分区外的条目对会话不可见，与检索层同样静默排除。
                 return self.result(False, reason="memory_not_found")
-            return self.result(True, {"items": [self._view(entry)], "total": 1})
+            if self._current(entry, at):
+                return self.result(True, {"items": [self._view(entry)], "total": 1})
+            visited = {entry.id}
+            for _ in range(10):
+                successor = entry.superseded_by
+                if (
+                    entry.status != MemoryStatus.SUPERSEDED
+                    or successor is None
+                    or successor in visited
+                ):
+                    break
+                visited.add(successor)
+                try:
+                    entry = await self._store.get(successor, user_id=context.user_id)
+                except LookupError:
+                    break
+                if not self._eligible(entry, allowed):
+                    break
+                if self._current(entry, at):
+                    return self.result(
+                        True,
+                        {
+                            "items": [self._view(entry)],
+                            "total": 1,
+                            "requested_id": args.memory_id,
+                            "note": "原编号已被替代，仅返回当前有效版本。",
+                        },
+                    )
+            return self.result(
+                True,
+                {
+                    "items": [],
+                    "total": 0,
+                    "requested_id": args.memory_id,
+                    "note": "该编号没有可在本会话引用的当前有效版本。",
+                },
+            )
         subject = _SCOPE_SUBJECTS.get(args.scope) if args.scope is not None else None
         entries = await self._store.list_memories(
             user_id=context.user_id,
@@ -91,7 +131,11 @@ class MemoryLookupTool:
             status=MemoryStatus.ACTIVE,
             limit=_SCAN_WINDOW,
         )
-        entries = [entry for entry in entries if self._eligible(entry, allowed)]
+        entries = [
+            entry
+            for entry in entries
+            if self._eligible(entry, allowed) and self._current(entry, at)
+        ]
         if args.keyword is not None:
             keyword = args.keyword.strip().lower()
             entries = [
@@ -121,6 +165,14 @@ class MemoryLookupTool:
         return (
             entry.privacy_level in allowed
             and (entry.subject_kind, entry.subject_key) in DEFAULT_SUBJECT_SCOPES
+        )
+
+    @staticmethod
+    def _current(entry: MemoryEntry, at: datetime) -> bool:
+        return (
+            entry.status == MemoryStatus.ACTIVE
+            and (entry.valid_from is None or entry.valid_from <= at)
+            and (entry.valid_to is None or entry.valid_to > at)
         )
 
     @staticmethod

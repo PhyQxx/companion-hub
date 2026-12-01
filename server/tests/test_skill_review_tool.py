@@ -119,6 +119,20 @@ async def test_approve_by_draft_id_and_dismiss(database: Database) -> None:
     draft = await _draft(store)
     tool = _tool(store, database)
 
+    detail = await tool.execute(
+        tool.arguments_model.model_validate({"action": "inspect", "draft_id": str(draft.id)}),
+        _context(owner),
+    )
+    assert detail.ok and detail.data["instructions"] == draft.document.instructions
+    assert detail.data["source"] == "research"
+    assert detail.data["verification"]["status"] is None
+
+    early = await tool.execute(
+        tool.arguments_model.model_validate({"action": "enable", "draft_id": str(draft.id)}),
+        _context(owner),
+    )
+    assert not early.ok and early.reason_code == "draft_not_found"
+
     approved = await tool.execute(
         tool.arguments_model.model_validate(
             {"action": "approve", "draft_id": str(draft.id), "enable": False}
@@ -135,6 +149,17 @@ async def test_approve_by_draft_id_and_dismiss(database: Database) -> None:
         _context(owner),
     )
     assert not again.ok and again.reason_code == "draft_not_found"
+
+    enable = tool.arguments_model.model_validate({"action": "enable", "draft_id": str(draft.id)})
+    assert (await tool.execute(enable, _context(owner))).data["enabled"] is True
+    assert (await tool.execute(enable, _context(owner))).data["enabled"] is True
+
+    await store.set_enabled(skill.id, False)
+    await store.revise(
+        skill.id, skill.document.model_copy(update={"instructions": "更新说明"}), base_version=1
+    )
+    stale = await tool.execute(enable, _context(owner))
+    assert not stale.ok and stale.reason_code == "skill_version_changed"
 
     await _draft(store, name="another-skill")
     dismissed = await tool.execute(

@@ -15,7 +15,7 @@ from app.api import create_briefs_router
 from app.auth import AuthService
 from app.calendar import CalendarStore
 from app.cognition import CognitiveStore, GoalKind
-from app.db import AppUserRecord, Base, Database, create_database
+from app.db import AppUserRecord, Base, Database, SemanticEventAuditRecord, create_database
 from app.ids import uuid7
 from app.tasks.brief import (
     BriefFact,
@@ -58,14 +58,16 @@ def _service(
     commute_fetcher: Callable[[UUID], Any] | None = None,
     clock: Callable[[], datetime] = lambda: NOW,
 ) -> DailyBriefService:
+    cognition = CognitiveStore(database)
     return DailyBriefService(
         database,
         TaskStore(database),
-        CognitiveStore(database),
+        cognition,
         calendar_store=calendar_store,
         weather_fetcher=weather,
         commute_fetcher=commute_fetcher,
         clock=clock,
+        quiet_counts=cognition.brief_quiet_counts,
     )
 
 
@@ -137,6 +139,42 @@ async def test_collect_facts_weather_failure_yields_no_fact(
     service = _service(database, weather=broken)
     facts = await service.collect_facts(user_id, brief_date=date(2026, 9, 2))
     assert not [fact for fact in facts if fact.kind == "weather"]
+
+
+async def test_brief_groups_quiet_events_without_private_details(
+    database: Database, user_id: UUID
+) -> None:
+    other_id = uuid7()
+    async with database.sessions.begin() as session:
+        session.add(AppUserRecord(id=other_id, display_name="Other", status="active"))
+    async with database.sessions.begin() as session:
+        for owner, privacy, disposition, day in (
+            (user_id, "L1", "merged", 1),
+            (user_id, "L1", "merged", 1),
+            (user_id, "L1", "suppressed", 1),
+            (user_id, "L2", "suppressed", 1),
+            (user_id, "L1", "suppressed", 0),
+            (other_id, "L1", "suppressed", 1),
+        ):
+            moment = NOW - timedelta(days=day)
+            session.add(
+                SemanticEventAuditRecord(
+                    event_id=uuid7(),
+                    user_id=owner,
+                    kind="private-event-name",
+                    source_kind="test",
+                    dedupe_key="event:test",
+                    privacy_level=privacy,
+                    evidence_ids=[],
+                    disposition=disposition,
+                    occurred_at=moment,
+                    created_at=moment,
+                )
+            )
+    facts = await _service(database).collect_facts(user_id, brief_date=date(2026, 9, 2))
+    report = compose_brief_text(date(2026, 9, 2), facts)
+    assert "昨日合并了 2 条重复信号，1 项保持静默" in report
+    assert "private-event-name" not in report
 
 
 def test_compose_brief_text_short_when_empty() -> None:
@@ -277,9 +315,7 @@ async def test_briefs_api_latest_generate_and_auth(database: Database) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_brief_includes_today_events_from_calendar(
-    database: Database, user_id: UUID
-) -> None:
+async def test_brief_includes_today_events_from_calendar(database: Database, user_id: UUID) -> None:
     from app.calendar import CalendarStore
 
     store = CalendarStore(database)
@@ -344,9 +380,7 @@ async def test_brief_includes_today_events_from_calendar(
     assert "今日日程" in text or any("周会" in line for line in text.splitlines())
 
 
-async def test_brief_without_calendar_store_skips_events(
-    database: Database, user_id: UUID
-) -> None:
+async def test_brief_without_calendar_store_skips_events(database: Database, user_id: UUID) -> None:
     brief = await _service(database).build(user_id)
     assert not [fact for fact in brief.facts if fact.kind == "event"]
 

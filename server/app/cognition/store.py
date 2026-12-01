@@ -23,6 +23,7 @@ from app.db import (
     MessageRecord,
     ProactiveQuotaEntryRecord,
     ReflectionCandidateRecord,
+    SemanticEventAuditRecord,
     TaskRunRecord,
 )
 from app.db.claims import assert_current_claim
@@ -215,6 +216,35 @@ class CognitiveStore:
             )
             for row in rows
         ]
+
+    async def brief_quiet_counts(
+        self, user_id: UUID, start: datetime, end: datetime
+    ) -> tuple[int, int]:
+        """Aggregate suppressions without exposing any private event or its payload."""
+        event = SemanticEventAuditRecord
+        decision = CognitiveDecisionRecord
+        query = (
+            select(event.disposition, func.count())
+            .outerjoin(
+                decision, (event.decision_id == decision.id) & (event.user_id == decision.user_id)
+            )
+            .where(
+                event.user_id == user_id,
+                event.privacy_level.in_(("L0", "L1")),
+                event.occurred_at >= start,
+                event.occurred_at < end,
+                or_(
+                    event.disposition.in_(("merged", "suppressed")),
+                    (event.disposition == "processed")
+                    & (decision.decision == "ignore")
+                    & (decision.urgency == "low"),
+                ),
+            )
+            .group_by(event.disposition)
+        )
+        async with self.database.sessions() as session:
+            totals = dict((await session.execute(query)).tuples().all())
+        return totals.get("merged", 0), totals.get("processed", 0) + totals.get("suppressed", 0)
 
     async def create_goal(
         self,
@@ -995,12 +1025,8 @@ class CognitiveStore:
         if not parseable:
             return set(), set()
         ids = set(parseable.values())
-        live = set(
-            await session.scalars(select(MessageRecord.id).where(MessageRecord.id.in_(ids)))
-        )
-        live.update(
-            await session.scalars(select(MemoryRecord.id).where(MemoryRecord.id.in_(ids)))
-        )
+        live = set(await session.scalars(select(MessageRecord.id).where(MessageRecord.id.in_(ids))))
+        live.update(await session.scalars(select(MemoryRecord.id).where(MemoryRecord.id.in_(ids))))
         return set(parseable), {str(item) for item in live}
 
 

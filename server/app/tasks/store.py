@@ -274,11 +274,14 @@ class TaskStore:
         *,
         status: TaskStatus | None = None,
         limit: int = 200,
+        title_contains: str | None = None,
         max_privacy_level: PrivacyLevel | None = None,
     ) -> list[TaskView]:
         query = select(TaskItemRecord).where(TaskItemRecord.user_id == user_id)
         if status is not None:
             query = query.where(TaskItemRecord.status == str(status))
+        if title_contains is not None:
+            query = query.where(TaskItemRecord.title.icontains(title_contains, autoescape=True))
         if max_privacy_level is not None:
             levels = persistent_privacy_levels(max_privacy_level)
             if not levels:
@@ -705,11 +708,11 @@ class TaskStore:
                         and _aware(row.last_fired_at) + timedelta(seconds=180) > moment
                     ):
                         continue
-                    row.status, row.completed_at, row.next_fire_at = (
-                        str(TaskStatus.DONE),
-                        moment,
-                        None,
+                    row.status = str(
+                        TaskStatus.ACTIVE if row.source == "meeting" else TaskStatus.DONE
                     )
+                    row.completed_at = None if row.source == "meeting" else moment
+                    row.next_fire_at = None
                     row.last_delivery = (
                         {"reason_code": "interrupted"}
                         if run is None

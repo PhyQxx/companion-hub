@@ -442,6 +442,7 @@ class MemoryRetriever:
             grouped.setdefault(hit.memory.subject_kind, []).append(line)
         blocks = [
             "【长期记忆】以下内容来自可追溯的长期记忆。优先遵守 active 的稳定事实；"
+            "当前用户明确更正时按当前表述回答；引用历史对话或摘要时，以当前有效事实为准。"
             "不要把不同主体混淆。不确定时可以明确说不确定，不要编造。"
         ]
         if any("identity_probe" in hit.reasons for hit in selected_hits):

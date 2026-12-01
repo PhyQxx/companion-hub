@@ -50,6 +50,7 @@ from app.api.runs import create_runs_router
 from app.auth import AuthService
 from app.browser_awareness import BrowserAwarenessLoop
 from app.calendar import CalendarCreateTool, CalendarSyncTool
+from app.calendar.tools import CalendarConflictTool
 from app.chat import (
     ChatService,
     CompositeRuntimeCapabilityProvider,
@@ -89,6 +90,7 @@ from app.safety import SafetyActivityScheduler, SafetyAlertService
 from app.screen_awareness import ScreenAwarenessLoop
 from app.skills.writes import SkillWriteToolHandler
 from app.tasks import ReminderCancelTool, ReminderCreateTool, ReminderListTool
+from app.tasks.tools import TaskStatusTool
 from app.tools import DesktopNotifyTool, ToolExecutor, ToolHandler, ToolRegistry
 from app.tools.browser import InspectWebpageTool
 from app.tools.browser_form import (
@@ -232,6 +234,7 @@ def assemble_runtime(
         device_tools.append(ReminderCreateTool(domain.task_store, timezone_name=default_timezone))
         device_tools.append(ReminderListTool(domain.task_store, timezone_name=default_timezone))
         device_tools.append(ReminderCancelTool(domain.task_store, timezone_name=default_timezone))
+        device_tools.append(TaskStatusTool(domain.task_store, timezone_name=default_timezone))
     if domain.calendar_service is not None:
         calendar_create_tool = CalendarCreateTool(
             domain.calendar_service,
@@ -239,6 +242,9 @@ def assemble_runtime(
             drafts=pending_mutations,
         )
         device_tools.append(calendar_create_tool)
+        device_tools.append(
+            CalendarConflictTool(domain.calendar_service, timezone_name=default_timezone)
+        )
     device_tools.append(
         CalendarSyncTool(
             caldav_sync=domain.caldav_sync_service,

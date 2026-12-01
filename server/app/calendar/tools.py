@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
@@ -18,6 +18,89 @@ from app.tools.contracts import ToolContext, ToolResult
 
 from .models import CalendarEventView, CalendarParticipant
 from .service import CalendarService
+
+
+class CalendarConflictArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    starts_at: datetime
+    ends_at: datetime
+
+
+class CalendarConflictTool:
+    name = "calendar_conflicts"
+    description = (
+        "只读查看给定时间范围内已有日程及两两冲突，不创建或改动日程。"
+        "按用户时区传 ISO 时间，查询窗口最长 7 天。"
+        "需要草拟改期邮件时，只有实际存在冲突才继续；日历未提供明确收件人时向用户核对。"
+    )
+    arguments_model: type[BaseModel] = CalendarConflictArgs
+    runs_local = True
+    max_privacy_level = PrivacyLevel.L1
+
+    def __init__(self, service: CalendarService, *, timezone_name: str) -> None:
+        self._service = service
+        self._timezone = timezone_name
+
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=self.name,
+            description=self.description,
+            parameters=CalendarConflictArgs.model_json_schema(),
+        )
+
+    async def execute(self, arguments: BaseModel, context: ToolContext) -> ToolResult:
+        args = cast(CalendarConflictArgs, arguments)
+        if context.privacy_level != PrivacyLevel.L1 or context.user_id is None:
+            return ToolResult(
+                ok=False, tool_name=self.name, reason_code="calendar_unavailable", latency_ms=0
+            )
+        zone = context.timezone_name or self._timezone
+        start = localize(args.starts_at, zone).astimezone(UTC)
+        end = localize(args.ends_at, zone).astimezone(UTC)
+        if not timedelta(0) < end - start <= timedelta(days=7):
+            return ToolResult(
+                ok=False, tool_name=self.name, reason_code="invalid_calendar_window", latency_ms=0
+            )
+
+        # Read only the overlapping window, including events starting before it.
+        events = await self._service.store.overlapping(
+            context.user_id, starts_at=start, ends_at=end, limit=41
+        )
+        truncated = len(events) > 40
+        timed = [event for event in events[:40] if not event.all_day]
+        conflicts: list[list[str]] = []
+        for index, event in enumerate(timed):
+            for other in timed[index + 1 :]:
+                if other.starts_at >= event.ends_at:
+                    break
+                if len(conflicts) == 20:
+                    truncated = True
+                    break
+                conflicts.append([str(event.id), str(other.id)])
+        return ToolResult(
+            ok=True,
+            tool_name=self.name,
+            latency_ms=0,
+            data={
+                "events": [
+                    {
+                        "id": str(event.id),
+                        "title": event.title,
+                        "starts_at": event.starts_at.isoformat(),
+                        "ends_at": event.ends_at.isoformat(),
+                        "all_day": event.all_day,
+                        "participants": [
+                            person.model_dump(mode="json") for person in event.participants[:10]
+                        ],
+                    }
+                    for event in events[:40]
+                ],
+                "conflicts": conflicts,
+                "truncated": truncated,
+                "note": "参与人不是已核实的组织者；请核对收件人。全天事件不计入时段冲突。",
+            },
+        )
 
 
 class CalendarCreateArgs(BaseModel):

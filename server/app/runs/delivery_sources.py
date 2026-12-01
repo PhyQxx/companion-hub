@@ -206,7 +206,9 @@ class SqlDeliverySourceRepository:
             source.updated_at = now
             cancelled = source.status == "cancelled"
             if source.status == "firing":
-                source.status, source.completed_at, source.next_fire_at = "done", now, None
+                source.status = "active" if source.source == "meeting" else "done"
+                source.completed_at = None if source.source == "meeting" else now
+                source.next_fire_at = None
         elif isinstance(source, (DailyBriefRecord, DailyReviewRecord)) and state != "not_started":
             # Compatibility: delivered historically means one terminal attempt.
             source.status, source.delivered_at, source.channels, source.updated_at = (

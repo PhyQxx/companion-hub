@@ -15,10 +15,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -38,7 +37,7 @@ from .brief_core import MAX_EVENT_FACTS as MAX_EVENT_FACTS
 from .brief_core import MAX_GOAL_FACTS as MAX_GOAL_FACTS
 from .brief_core import MAX_TASK_FACTS as MAX_TASK_FACTS
 from .brief_core import MAX_TEXT_CHARS as MAX_TEXT_CHARS
-from .brief_core import DailyBriefCollector
+from .brief_core import DailyBriefCollector, QuietCounts
 from .brief_core import _aware as _aware
 from .brief_core import compose_brief_text as compose_brief_text
 from .brief_models import BriefCommute as BriefCommute
@@ -81,17 +80,22 @@ class DailyBriefService(DailyBriefCollector):
         timezone_name: str = "Asia/Shanghai",
         clock: Callable[[], datetime] | None = None,
         budget_loader: Callable[[], RunBudgetConfig] | None = None,
+        quiet_counts: QuietCounts | None = None,
     ) -> None:
         self._budget_loader = budget_loader or RunBudgetConfig
         self._database = database
-        self._tasks = task_store
-        self._goals = cognitive_store
-        self._contacts = contact_store
-        self._calendar = calendar_store
-        self._weather = weather_fetcher
-        self._commute = commute_fetcher
-        self._tz = ZoneInfo(timezone_name)
-        self._clock = clock or (lambda: datetime.now(UTC))
+
+        super().__init__(
+            task_store,
+            cognitive_store,
+            calendar_store=calendar_store,
+            timezone_name=timezone_name,
+            clock=clock,
+            contact_store=contact_store,
+            weather_fetcher=weather_fetcher,
+            commute_fetcher=commute_fetcher,
+            quiet_counts=quiet_counts,
+        )
 
     async def active_user_ids(self) -> list[UUID]:
         async with self._database.sessions() as session:

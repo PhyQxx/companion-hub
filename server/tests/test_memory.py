@@ -844,6 +844,7 @@ async def test_edit_supersedes_and_keeps_lineage(store: MemoryStore, user: AppUs
         MemoryCandidate(
             type=MemoryType.SEMANTIC,
             content="用户在杭州工作",
+            summary="常驻杭州",
             privacy_level=PrivacyLevel.L1,
             sources=[
                 MemorySourceRef(
@@ -880,6 +881,13 @@ async def test_edit_supersedes_and_keeps_lineage(store: MemoryStore, user: AppUs
 
     with pytest.raises(ValueError):
         await store.edit(original.id, content="再改一次", actor="admin", reason="noop")
+
+    lookup = await MemoryLookupTool(store).execute(
+        MemoryLookupArgs(memory_id=original.id),
+        ToolContext(user_id=user.id, privacy_level=PrivacyLevel.L1),
+    )
+    assert [item["id"] for item in lookup.data["items"]] == [replacement.id]
+    assert "杭州" not in str(lookup.data)
 
     active = await store.list_memories(user_id=user.id, status=MemoryStatus.ACTIVE)
     assert [item.id for item in active] == [replacement.id]

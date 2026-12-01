@@ -149,32 +149,25 @@ class MeetingCoordinator:
             if item.status == "created":
                 return meeting
             deadline = due_at or item.due_at
-            if deadline is None:
-                raise ValueError("action item requires a due time before task creation")
             now = self._clock()
-            if deadline <= now:
-                raise ValueError("action item due time must be in the future")
             source_ref = f"meeting:{meeting_id}:action:{index}"
             existing = await self._tasks.find_by_source_ref(user_id, source_ref)
-            if existing is not None:
-                created = item.model_copy(
-                    update={"due_at": deadline, "status": "created", "task_id": existing.id}
-                )
-                return await self._store.set_action_created(
-                    user_id, meeting_id, index, created, now
-                )
+            if existing is None:
+                if deadline is None:
+                    raise ValueError("action item requires a due time before task creation")
+                if deadline.utcoffset() is None:
+                    raise ValueError("action item due time must include a timezone offset")
+                if deadline <= now:
+                    raise ValueError("action item due time must be in the future")
             claim = await self._store.claim_action(user_id, meeting_id, index, now)
-            if not claim.created:
+            if existing is None and not claim.created:
                 if claim.task_id is not None:
                     existing = await self._tasks.get_task(user_id, claim.task_id)
                 else:
                     existing = await self._tasks.find_by_source_ref(user_id, source_ref)
                 if existing is None:
                     raise ValueError(f"action confirmation is {claim.status}")
-                await self._store.complete_action_claim(
-                    user_id, meeting_id, index, existing.id, now
-                )
-            else:
+            if existing is None:
                 try:
                     existing = await self._tasks.create(
                         user_id=user_id,
@@ -183,7 +176,7 @@ class MeetingCoordinator:
                         notes=(
                             f"会议：{meeting.title}"
                             + (f"\n负责人：{item.owner}" if item.owner else "")
-                            + (f"\n证据：{item.evidence}" if item.evidence else "")
+                            + "\n这是你确认的会议行动项，已到提醒时间。可在聊天中查询或标记完成。"
                         ),
                         trigger=TaskTrigger(type="time", at=deadline),
                         privacy_level=PrivacyLevel(meeting.privacy_level),
@@ -196,17 +189,11 @@ class MeetingCoordinator:
                         self._store.mark_action_unknown(user_id, meeting_id, index, self._clock())
                     )
                     raise
-                await self._store.complete_action_claim(
-                    user_id=user_id,
-                    meeting_id=meeting_id,
-                    index=index,
-                    task_id=existing.id,
-                    now=now,
-                )
+            await self._store.complete_action_claim(user_id, meeting_id, index, existing.id, now)
             created = MeetingActionItem(
                 title=item.title,
                 owner=item.owner,
-                due_at=deadline,
+                due_at=existing.trigger.at,
                 evidence=item.evidence,
                 status="created",
                 task_id=existing.id,

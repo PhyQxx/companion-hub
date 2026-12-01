@@ -27,7 +27,9 @@ from app.meetings import (
     TranscriptSegment,
 )
 from app.schemas import PrivacyLevel
-from app.tasks import TaskStore
+from app.tasks import TaskScheduler, TaskStore
+from app.tasks.tools import ReminderCancelArgs, ReminderCancelTool, TaskStatusArgs, TaskStatusTool
+from app.tools.contracts import ToolContext
 
 NOW = datetime(2026, 9, 8, 10, 0, tzinfo=UTC)
 
@@ -330,6 +332,32 @@ async def test_finish_proposes_actions_and_confirmation_creates_task_once(
     assert tasks[0].title == "完成发布回归"
     assert confirmed.action_items[0].task_id == tasks[0].id
     assert replay.action_items[0].task_id == tasks[0].id
+
+    context = ToolContext(user_id=user_id, privacy_level=PrivacyLevel.L1)
+    task_id = tasks[0].id
+    status_tool = TaskStatusTool(TaskStore(database), timezone_name="Asia/Shanghai")
+    before = await status_tool.execute(TaskStatusArgs(task_id=task_id), context)
+    assert before.data["tasks"][0]["reminder_delivery"]["status"] == "scheduled"
+
+    notified: list[str] = []
+
+    async def deliver(text: str, **_: object) -> list[str]:
+        notified.append(text)
+        return ["web_chat"]
+
+    scheduler = TaskScheduler(TaskStore(database), deliverer=deliver)
+    assert await scheduler.run_once(now=due_at) == 1
+    assert await scheduler.run_once(now=due_at) == 0
+    assert len(notified) == 1 and "这是你确认的会议行动项" in notified[0]
+    assert "证据：" not in notified[0]
+
+    after = await status_tool.execute(TaskStatusArgs(title="发布回归"), context)
+    assert after.data["tasks"][0]["status"] == "active"
+    assert after.data["tasks"][0]["reminder_delivery"]["status"] == "channel_confirmed"
+    done = await ReminderCancelTool(TaskStore(database)).execute(
+        ReminderCancelArgs(task_id=str(task_id), kind="task", mark="done"), context
+    )
+    assert done.data["task"]["status"] == "done"
 
 
 async def test_finish_rejects_a_summary_when_transcript_changes_during_generation(

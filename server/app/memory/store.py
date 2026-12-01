@@ -1059,7 +1059,9 @@ class MemoryStore:
                 origin_kind=old.origin_kind,
                 type=old.type,
                 content=new_content,
-                summary=summary if summary is not None else old.summary,
+                summary=summary
+                if summary is not None or new_content != old.content
+                else old.summary,
                 privacy_level=old.privacy_level,
                 embedding=vector,
                 embedding_model=self._embedding_provider.model_name,

@@ -596,6 +596,7 @@ def assemble_domain(
             ),
             weather_fetcher=fetch_brief_weather,
             commute_fetcher=fetch_brief_commute,
+            quiet_counts=cognitive_store.brief_quiet_counts,
             timezone_name=os.getenv("ARIA_DEFAULT_TIMEZONE", "Asia/Shanghai"),
         )
         if runtime_database is not None and task_store is not None and cognitive_store is not None

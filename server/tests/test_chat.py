@@ -16,6 +16,8 @@ from sqlalchemy import func, select
 from app.api import create_chat_router
 from app.auth import AuthService
 from app.avatar import AvatarStore
+from app.calendar import CalendarParticipant, CalendarService, CalendarStore
+from app.calendar.tools import CalendarConflictTool
 from app.chat import ChatService, RuntimeActionCapability, TurnCancelled
 from app.chat.agent_loop import _render_mail_send_receipt, _render_pnkx_tool_reply
 from app.cognition import (
@@ -50,6 +52,8 @@ from app.llm import (
     ToolCall,
     ToolDefinition,
 )
+from app.mail.client import MailClient
+from app.mail.tools import MailSendTool
 from app.main import create_app
 from app.persona import PersonaConfig, PersonaStore
 from app.pnkx import (
@@ -60,7 +64,7 @@ from app.pnkx import (
 )
 from app.schemas import PrivacyLevel
 from app.skills.runtime import SkillToolProvider
-from app.tasks import ReminderCreateTool
+from app.tasks import ReminderCreateTool, TaskStore
 from app.tools import ToolExecution, ToolResult
 from app.tools.browser import InspectWebpageTool
 from app.tools.screen import CaptureScreenTool
@@ -1484,6 +1488,98 @@ async def test_tool_loop_chains_read_tools_across_rounds(
     assert isinstance(rounds, list)
     assert [call["tool_name"] for call in calls] == ["get_weather", "search_nearby"]
     assert rounds == ["get_weather", "search_nearby"]
+
+
+@pytest.mark.parametrize("conflict,streaming", [(True, False), (True, True), (False, False)])
+async def test_calendar_conflict_to_mail_preview(
+    database: Database, store: DatabaseConfigStore, conflict: bool, streaming: bool
+) -> None:
+    await _publish_loop_config(store, max_tool_rounds=1)
+    start = datetime(2026, 12, 8, 9, tzinfo=UTC)
+    end = start + timedelta(hours=6)
+    user = await create_user(database)
+    calendar = CalendarStore(database)
+    for hour, title in ((0, "项目会"), (0 if conflict else 2, "评审会")):
+        await calendar.create_event(
+            user_id=user.id,
+            title=title,
+            calendar_id="primary",
+            starts_at=start + timedelta(hours=hour),
+            ends_at=start + timedelta(hours=hour + 1),
+            participants=[CalendarParticipant(name="组织者", email="organizer@example.com")],
+        )
+
+    class PreviewMail(MailSendTool):
+        @property
+        def available(self) -> bool:
+            return True
+
+    class WorkflowRouter(LoopingToolRouter):
+        async def complete(self, request: CompletionRequest) -> CompletionResult:
+            response = await super().complete(request)
+            if not response.tool_calls:
+                return response
+            call = response.tool_calls[0]
+            if call.function.name == "calendar_conflicts":
+                arguments: dict[str, object] = {
+                    "starts_at": start.isoformat(),
+                    "ends_at": end.isoformat(),
+                }
+            else:
+                arguments = {
+                    "to": ["organizer@example.com"],
+                    "subject": "会议改期",
+                    "body": "两个会议的时间重叠，能否调整项目会的时间？",
+                }
+            return response.model_copy(
+                update={
+                    "tool_calls": [
+                        ToolCall(
+                            id=call.id,
+                            function={"name": call.function.name, "arguments": arguments},
+                        )
+                    ]
+                }
+            )
+
+    backend = WorkflowRouter(
+        tool_sequence=["calendar_conflicts", "mail_send"], final_text="没有发现日程冲突。"
+    )
+    mail = PreviewMail(MailClient(store))
+    service = ChatService(
+        database,
+        store,
+        router_builder=lambda config: backend,
+        device_tools=(
+            CalendarConflictTool(
+                CalendarService(calendar, TaskStore(database)), timezone_name="Asia/Shanghai"
+            ),
+            mail,
+        ),
+    )
+    conversation = await service.create_conversation(user_id=user.id, title="日程冲突")
+    message = "查一下这天的日程冲突，有冲突就起草改期邮件。"
+    if streaming:
+        pending = await service.start_turn(
+            conversation.id, user_id=user.id, text=message, privacy_level=PrivacyLevel.L1
+        )
+        response = await service.run_stream(pending, _append_chat_delta([]))
+    else:
+        response = await service.send_message(
+            conversation.id, user_id=user.id, text=message, privacy_level=PrivacyLevel.L1
+        )
+    assert [tool.name for tool in backend.requests[0].tools] == ["calendar_conflicts"]
+    drafts = await mail.list_drafts(user.id)
+    if conflict:
+        assert "已准备改期邮件草稿" in response.assistant_message.content
+        assert len(drafts) == 1 and drafts[0]["status"] == "pending"
+        assert {tool.name for tool in backend.requests[1].tools} == {
+            "calendar_conflicts",
+            "mail_send",
+        }
+    else:
+        assert response.assistant_message.content == "没有发现日程冲突。"
+        assert not drafts and backend.requests[1].tools == []
 
 
 @pytest.mark.parametrize("streaming", [False, True])
