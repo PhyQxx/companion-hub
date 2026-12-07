@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import AppUserRecord, CalendarEventRecord, Database
 from app.harness.time import utc
 from app.ids import uuid7
-from app.tasks.store import TaskStore
+from app.tasks.ports import task_cancellation_port
 
 from .sync_sources import CalendarSyncSource
 
@@ -113,6 +113,7 @@ class CalendarMirrorService:
     def __init__(self, database: Database, *, source: str) -> None:
         self._database = database
         self._source = source
+        self._task_cancel = task_cancellation_port(database)
 
     async def _local_rows(
         self, session: AsyncSession, user_id: UUID, *, lock: bool = False
@@ -157,7 +158,7 @@ class CalendarMirrorService:
                 local.updated_at = moment
                 cancelled_refs.append(f"calendar:{local.id}")
             if cancelled_refs:
-                await TaskStore(self._database).cancel_tasks_by_source_refs_in_session(
+                await self._task_cancel.cancel_tasks_by_source_refs_in_session(
                     session,
                     user_id,
                     cancelled_refs,
@@ -269,7 +270,7 @@ class CalendarMirrorService:
             if authoritative and ref not in occurrences_by_ref:
                 cleanup_refs.add(self._cancel_local(local, counter, moment))
         if cleanup_refs:
-            await TaskStore(self._database).cancel_tasks_by_source_refs_in_session(
+            await self._task_cancel.cancel_tasks_by_source_refs_in_session(
                 session, user_id, sorted(cleanup_refs), now=moment
             )
         await session.flush()
