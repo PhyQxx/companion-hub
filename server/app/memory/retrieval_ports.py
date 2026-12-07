@@ -21,6 +21,23 @@ class EmbeddingQueryPort(Protocol):
     async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
 
 
+class MemoryQueryPort(Protocol):
+    """定向核对查询契约（只读，消费方 tools/memory_query 走此协议）。"""
+
+    async def get(self, memory_id: int, *, user_id: UUID | None = None) -> MemoryEntry: ...
+
+    async def list_memories(
+        self,
+        *,
+        user_id: UUID | None = None,
+        subject_kind: MemorySubjectKind | None = None,
+        subject_key: str | None = None,
+        fact_key: str | None = None,
+        status: MemoryStatus | None = None,
+        limit: int,
+    ) -> list[MemoryEntry]: ...
+
+
 class MemoryRetrievalRepository(Protocol):
     @property
     def embedding_provider(self) -> EmbeddingQueryPort: ...

@@ -28,7 +28,7 @@ from app.llm import CompletionRequest, CompletionResult, LLMMessage, LLMRoute
 from app.llm.factory import build_router
 from app.llm.provider import EnvSecretProvider
 from app.mail.client import MailSummary
-from app.memory.consolidation import MemoryIngester
+from app.memory.consolidation_ports import MemoryIngestionPort
 from app.memory.models import (
     MemoryCandidate,
     MemoryOriginKind,
@@ -212,7 +212,7 @@ class MailAwarenessLoop:
         reader: MailReader,
         analyzer: MailAnalyzer,
         timeline: TimelineStore,
-        memory_ingester: MemoryIngester | None = None,
+        memory_ingester: MemoryIngestionPort | None = None,
         perception_pipeline: Any = None,
         proactive_deliver: ProactiveDeliver | None = None,
         cognitive_cycle: Any = None,

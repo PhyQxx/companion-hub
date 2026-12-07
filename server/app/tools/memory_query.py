@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from app.llm import ToolDefinition
 from app.memory.models import MemoryEntry, MemoryStatus, MemorySubjectKind
 from app.memory.retrieval import DEFAULT_SUBJECT_SCOPES
-from app.memory.store import MemoryStore
+from app.memory.retrieval_ports import MemoryQueryPort
 from app.schemas import PrivacyLevel
 from app.schemas.common import StrictModel, persistent_privacy_levels
 from app.tools.contracts import ToolContext, ToolResult
@@ -57,7 +57,7 @@ class MemoryLookupTool:
     runs_local = True
     max_privacy_level = PrivacyLevel.L2
 
-    def __init__(self, store: MemoryStore) -> None:
+    def __init__(self, store: MemoryQueryPort) -> None:
         self._store = store
 
     def definition(self) -> ToolDefinition:

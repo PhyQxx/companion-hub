@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.llm import ToolDefinition
-from app.memory import MemoryIngester
+from app.memory.consolidation_ports import MemoryIngestionPort
 from app.memory.models import MemoryCandidate, MemorySourceKind, MemorySourceRef, MemoryType
 from app.schemas import PrivacyLevel
 from app.schemas.common import StrictModel
@@ -95,7 +95,9 @@ class ConversationMemoryTool:
     runs_local = True
     max_privacy_level = PrivacyLevel.L1
 
-    def __init__(self, service: ChatService, store: SkillStore, ingester: MemoryIngester) -> None:
+    def __init__(
+        self, service: ChatService, store: SkillStore, ingester: MemoryIngestionPort
+    ) -> None:
         self.service, self.store, self.ingester = service, store, ingester
 
     def definition(self) -> ToolDefinition:

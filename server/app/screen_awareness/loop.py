@@ -26,7 +26,7 @@ from app.cognition.models import CognitiveDecision, SemanticEvent
 from app.context.observation import ObservationOwnerGuard, ObservationUnavailable
 from app.context.owners import observation_owner
 from app.ids import uuid7
-from app.memory.consolidation import MemoryIngester
+from app.memory.consolidation_ports import MemoryIngestionPort
 from app.memory.models import (
     MemoryCandidate,
     MemoryOriginKind,
@@ -223,7 +223,7 @@ class ScreenAwarenessLoop:
         gateway: DeviceGateway,
         analyzer: VisionAnalyzer,
         timeline: TimelineStore,
-        memory_ingester: MemoryIngester | None = None,
+        memory_ingester: MemoryIngestionPort | None = None,
         perception_pipeline: Any = None,
         proactive_deliver: ProactiveDeliver | None = None,
         cognitive_cycle: Any = None,

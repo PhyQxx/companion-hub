@@ -5,6 +5,7 @@ from typing import Protocol
 from uuid import UUID
 
 from .models import (
+    ConsolidateOutcome,
     MemoryCandidate,
     MemoryEntry,
     MemorySourceRef,
@@ -58,6 +59,19 @@ class MemoryConsolidationRepository(Protocol):
         source_owner_id: UUID | None = None,
         user_id: UUID | None = None,
     ) -> MemoryEntry: ...
+
+
+class MemoryIngestionPort(Protocol):
+    """外部写入方依赖的入库门面契约（本域消费方 awareness/skills 走此协议）。"""
+
+    async def ingest(
+        self,
+        candidate: MemoryCandidate,
+        *,
+        user_id: UUID,
+        actor: str = "extractor",
+        enforce_sources: bool = False,
+    ) -> ConsolidateOutcome: ...
 
 
 class ChunkCursor(Protocol):
