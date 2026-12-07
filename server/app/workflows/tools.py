@@ -15,7 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.confirmation import DatabasePendingMutationStore, PendingMutationStore
+from app.confirmation import PendingMutationPort, PendingMutationStore
 from app.llm import ToolDefinition
 from app.schemas.common import PrivacyLevel
 from app.tools.contracts import ToolContext, ToolResult
@@ -59,10 +59,10 @@ class WorkflowSaveTool:
         self,
         service: WorkflowService,
         *,
-        drafts: PendingMutationStore | DatabasePendingMutationStore | None = None,
+        drafts: PendingMutationPort | None = None,
     ) -> None:
         self._service = service
-        self._drafts = drafts or PendingMutationStore()
+        self._drafts: PendingMutationPort = drafts or PendingMutationStore()
 
     def definition(self) -> ToolDefinition:
         return ToolDefinition(
@@ -127,9 +127,7 @@ class WorkflowSaveTool:
     async def cancel(self, user_id: UUID, draft_id: UUID) -> dict[str, object]:
         return (await self._drafts.cancel(user_id, draft_id)).view()
 
-    async def confirm(
-        self, user_id: UUID, draft_id: UUID, digest: str
-    ) -> dict[str, object]:
+    async def confirm(self, user_id: UUID, draft_id: UUID, digest: str) -> dict[str, object]:
         draft = await self._drafts.claim(user_id, draft_id, digest)
         if draft.status == "completed":
             return draft.view()
@@ -259,8 +257,7 @@ def _workflow_payload(view: WorkflowView) -> dict[str, object]:
         "name": view.name,
         "description": view.description,
         "steps": [
-            {"action_id": step.action_id, "arguments": step.arguments}
-            for step in view.steps
+            {"action_id": step.action_id, "arguments": step.arguments} for step in view.steps
         ],
     }
 

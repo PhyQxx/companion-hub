@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from typing import Any, cast
+from typing import Any, Protocol, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select, update
@@ -58,6 +58,33 @@ class PendingMutation:
         }
 
 
+class PendingMutationPort(Protocol):
+    """预览存储契约：两实现结构化满足，跨域消费方依赖此协议而非具体类。"""
+
+    async def prepare(
+        self,
+        *,
+        user_id: UUID,
+        turn_id: UUID,
+        kind: str,
+        content: dict[str, Any],
+        preview: dict[str, Any],
+        now: datetime | None = None,
+    ) -> PendingMutation: ...
+
+    async def list(
+        self, user_id: UUID, *, now: datetime | None = None
+    ) -> list[PendingMutation]: ...
+
+    async def claim(self, user_id: UUID, item_id: UUID, digest: str) -> PendingMutation: ...
+
+    async def complete(self, item: PendingMutation, result: dict[str, Any]) -> PendingMutation: ...
+
+    async def mark_unknown(self, item: PendingMutation) -> None: ...
+
+    async def cancel(self, user_id: UUID, item_id: UUID) -> PendingMutation: ...
+
+
 def _row_to_item(record: PendingMutationRecord) -> PendingMutation:
     expires_at = record.expires_at
     if expires_at.tzinfo is None:  # SQLite 返回 naive
@@ -79,9 +106,7 @@ def _row_to_item(record: PendingMutationRecord) -> PendingMutation:
 class PendingMutationStore:
     """进程内存预览存储；无 await 的认领在单进程内阻止并发重复确认。"""
 
-    def __init__(
-        self, *, limit: int = 256, clock: Callable[[], datetime] | None = None
-    ) -> None:
+    def __init__(self, *, limit: int = 256, clock: Callable[[], datetime] | None = None) -> None:
         self._limit = limit
         self._clock = clock or (lambda: datetime.now(UTC))
         self._items: dict[UUID, PendingMutation] = {}
@@ -106,9 +131,7 @@ class PendingMutationStore:
                 if item.status == "pending":
                     item.status = "cancelled"
         # 回执不计容量：只数待受理（pending）与在途认领（saving）。
-        actionable = sum(
-            1 for item in self._items.values() if item.status in {"pending", "saving"}
-        )
+        actionable = sum(1 for item in self._items.values() if item.status in {"pending", "saving"})
         if actionable >= self._limit:
             raise OverflowError("confirmation_preview_capacity")
         item = PendingMutation(
@@ -371,5 +394,6 @@ class DatabasePendingMutationStore:
 __all__ = [
     "DatabasePendingMutationStore",
     "PendingMutation",
+    "PendingMutationPort",
     "PendingMutationStore",
 ]

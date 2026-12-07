@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.confirmation import DatabasePendingMutationStore, PendingMutationStore
+from app.confirmation import PendingMutationPort, PendingMutationStore
 from app.harness.budget import BudgetDenied
 from app.llm import ToolDefinition
 from app.schemas.common import PrivacyLevel
@@ -134,11 +134,11 @@ class CalendarCreateTool:
         service: CalendarService,
         *,
         timezone_name: str = "Asia/Shanghai",
-        drafts: PendingMutationStore | DatabasePendingMutationStore | None = None,
+        drafts: PendingMutationPort | None = None,
     ) -> None:
         self._service = service
         self._timezone = timezone_name
-        self._drafts = drafts or PendingMutationStore()
+        self._drafts: PendingMutationPort = drafts or PendingMutationStore()
 
     def definition(self) -> ToolDefinition:
         return ToolDefinition(

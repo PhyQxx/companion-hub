@@ -13,8 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import ConfigStore, DatabaseConfigStore
 from app.confirmation import (
-    DatabasePendingMutationStore,
     PendingMutation,
+    PendingMutationPort,
     PendingMutationStore,
 )
 from app.llm import ToolDefinition
@@ -88,7 +88,7 @@ class MailSendTool:
         self,
         client: MailClient,
         *,
-        drafts: PendingMutationStore | DatabasePendingMutationStore | None = None,
+        drafts: PendingMutationPort | None = None,
         attachments: MailAttachmentStore | None = None,
         outbox: MailOutboxStore | None = None,
         clock: Callable[[], datetime] | None = None,
@@ -98,9 +98,7 @@ class MailSendTool:
         self._outbox = outbox
         self._clock = clock or (lambda: datetime.now(UTC))
         # 预览经共享确认底座；持久化存储时重启不失效，发送结果不明绝不自动重试。
-        self._drafts: PendingMutationStore | DatabasePendingMutationStore = (
-            drafts or PendingMutationStore(clock=clock)
-        )
+        self._drafts: PendingMutationPort = drafts or PendingMutationStore(clock=clock)
 
     @property
     def available(self) -> bool:
@@ -372,17 +370,13 @@ class MailMarkTool:
         if context.user_id is None:
             return self._failure("idempotency_key_missing", started)
         try:
-            ok = await self._client.mark_read(
-                args.uid, read=args.read, folder=args.folder
-            )
+            ok = await self._client.mark_read(args.uid, read=args.read, folder=args.folder)
         except MailError as error:
             return self._failure(error.reason_code, started)
         return ToolResult(
             ok=ok,
             tool_name=self.name,
-            data={"uid": args.uid, "read": args.read, "folder": args.folder}
-            if ok
-            else None,
+            data={"uid": args.uid, "read": args.read, "folder": args.folder} if ok else None,
             reason_code=None if ok else "mail_mark_failed",
             latency_ms=(perf_counter() - started) * 1_000,
         )
@@ -486,9 +480,7 @@ class MailMoveTool:
         return ToolResult(
             ok=moved,
             tool_name=self.name,
-            data=(
-                {"uid": args.uid, "to_folder": args.to_folder} if moved else None
-            ),
+            data=({"uid": args.uid, "to_folder": args.to_folder} if moved else None),
             reason_code=None if moved else "mail_move_failed",
             latency_ms=(perf_counter() - started) * 1_000,
         )
@@ -645,7 +637,7 @@ class MailSentTool:
 def create_mail_tools(
     config_store: ConfigStore | DatabaseConfigStore,
     *,
-    drafts: PendingMutationStore | DatabasePendingMutationStore | None = None,
+    drafts: PendingMutationPort | None = None,
     attachments: MailAttachmentStore | None = None,
     outbox: MailOutboxStore | None = None,
 ) -> list[
