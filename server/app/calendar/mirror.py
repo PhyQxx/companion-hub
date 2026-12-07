@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import AppUserRecord, CalendarEventRecord, Database
 from app.harness.time import utc
 from app.ids import uuid7
-from app.tasks.ports import task_cancellation_port
+from app.tasks.ports import TaskCancellationPort, task_cancellation_port
 
 from .sync_sources import CalendarSyncSource
 
@@ -110,10 +110,18 @@ class CalendarMirrorStats:
 
 
 class CalendarMirrorService:
-    def __init__(self, database: Database, *, source: str) -> None:
+    def __init__(
+        self,
+        database: Database,
+        *,
+        source: str,
+        task_cancel: TaskCancellationPort | None = None,
+    ) -> None:
         self._database = database
         self._source = source
-        self._task_cancel = task_cancellation_port(database)
+        self._task_cancel = (
+            task_cancel if task_cancel is not None else task_cancellation_port(database)
+        )
 
     async def _local_rows(
         self, session: AsyncSession, user_id: UUID, *, lock: bool = False

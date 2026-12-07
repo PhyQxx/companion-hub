@@ -48,6 +48,7 @@ from app.context.owners import default_owner_id
 from app.db import AppUserRecord, CalendarOAuthStateRecord, CalendarOAuthTokenRecord, Database
 from app.harness.joined_read import join_on_cancel
 from app.runs.calendar_sync import CalendarSyncBatch, owned_calendar_sync
+from app.tasks.ports import TaskCancellationPort
 
 from .sync_requests import CalendarRequestRunner
 from .sync_sources import CalendarSyncSource
@@ -518,12 +519,15 @@ class GoogleCalendarSyncService:
         *,
         client_factory: Any = None,
         clock: Any = None,
+        task_cancel: TaskCancellationPort | None = None,
     ) -> None:
         self._database = database
         self._config_store = config_store
         self._client_factory = client_factory or GoogleCalendarClient
         self._clock = clock or (lambda: datetime.now(UTC))
-        self._mirror = CalendarMirrorService(database, source=SOURCE_GOOGLE)
+        self._mirror = CalendarMirrorService(
+            database, source=SOURCE_GOOGLE, task_cancel=task_cancel
+        )
         self._tokens = GoogleTokenStore(database)
 
     async def default_user_id(self) -> UUID | None:

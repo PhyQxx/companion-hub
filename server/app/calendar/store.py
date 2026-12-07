@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import CalendarEventRecord, Database
 from app.harness.time import utc
 from app.ids import uuid7
-from app.tasks.ports import task_cancellation_port
+from app.tasks.ports import TaskCancellationPort, task_cancellation_port
 
 from .models import CalendarEventView, CalendarParticipant
 
@@ -40,9 +40,15 @@ def _to_view(record: CalendarEventRecord) -> CalendarEventView:
 
 
 class CalendarStore:
-    def __init__(self, database: Database) -> None:
+    def __init__(
+        self,
+        database: Database,
+        task_cancel: TaskCancellationPort | None = None,
+    ) -> None:
         self._database = database
-        self._task_cancel = task_cancellation_port(database)
+        self._task_cancel = (
+            task_cancel if task_cancel is not None else task_cancellation_port(database)
+        )
 
     @property
     def database(self) -> Database:

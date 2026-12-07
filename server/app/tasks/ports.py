@@ -1,7 +1,10 @@
 """tasks 领域对外端口协议：跨域消费方依赖此协议，而非具体存储实现。
 
-取消路径端口由 TaskStore 结构化实现；组合经 task_cancellation_port 工厂完成，
-消费方不得直接构造具体存储类（A-01 阶段二口径，见 docs/00-产品与架构.md §157）。
+取消路径端口由 TaskStore 结构化实现，组合根注入实例、task_cancellation_port 工厂兜底；
+消费方不得直接构造具体存储类（A-01 阶段二口径，见 docs/00-产品与架构.md §157、
+docs/TASKS.md 下一批计划第 2 项）。**登记例外**：端口签名携带调用方 AsyncSession，
+因日历取消必须与日历事件变更同事务原子提交，事务归属不可拆分——按 TASKS 口径
+登记原因并调整本批范围（端口不暴露 Session 原则在此两条方法上让位原子性）。
 """
 
 from __future__ import annotations

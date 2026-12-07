@@ -532,7 +532,9 @@ def assemble_domain(
         return await read_brief_weather(runtime, city=city)
 
     contact_store = ContactStore(runtime_database) if runtime_database is not None else None
-    calendar_store = CalendarStore(runtime_database) if runtime_database is not None else None
+    calendar_store = (
+        CalendarStore(runtime_database, task_store) if runtime_database is not None else None
+    )
 
     def build_commute_service() -> CommuteService | None:
         """按需构建出行服务（含高德 provider，调用方用完即关）。"""
@@ -831,7 +833,7 @@ def assemble_domain(
     )
     # CAL-01：CalDAV 外部日历只读镜像；配置中心 integrations.calendar.caldav 启用
     caldav_sync_service = (
-        CalDavSyncService(runtime_database, runtime_config)
+        CalDavSyncService(runtime_database, runtime_config, task_cancel=task_store)
         if runtime_database is not None and runtime_config is not None
         else None
     )
@@ -844,7 +846,7 @@ def assemble_domain(
         else None
     )
     google_calendar_sync_service = (
-        GoogleCalendarSyncService(runtime_database, runtime_config)
+        GoogleCalendarSyncService(runtime_database, runtime_config, task_cancel=task_store)
         if runtime_database is not None and runtime_config is not None
         else None
     )
