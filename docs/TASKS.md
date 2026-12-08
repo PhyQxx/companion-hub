@@ -1,6 +1,6 @@
 # Aria 当前任务
 
-> 最后更新：2026-12-08（B-04 批次 2 交付：缺口 1/3 关闭——任务提醒投递统一走 deliver_once Run 路径、来源 Run 取消级联扩至 workflow.distill/plan.completed.report，见「最近完成」首条；B-04 批次 1 盘点（缺口 13 项）与 A-03 见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
+> 最后更新：2026-12-08（B-04 批次 3 交付：缺口 4 关闭——投递准入惰性收口 unknown、确定性接替 not_started，D 级缺口全部关闭，见「最近完成」首条；批次 2（缺口 1/3）、批次 1 盘点与 A-03 见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
 > 详细设计入口：[00-产品与架构.md](./00-产品与架构.md)
 > **进度查看入口：[整体架构与 Harness 改造进度](./架构改造进度.md)**（模块状态、剩余工作包、验收缺口和下一批队列）
 
@@ -43,7 +43,7 @@
 3. **B-03 / SUMMARY-01 策略准备。**
    - [ ] 按 §156 G2/G3/G6/G9 形成台账 kind 与恢复语义、软取消行/safety 保留期限、候选审阅迁移的决策表；决策明确后再实现迁移及重放回归。
    - [ ] 先核对已有 G7 会话来源作废覆盖，补列其他来源删除、独立总结删除后禁止重生成、旧备份恢复的合同；实现前同步设计文档，避免重复实现已交付部分。
-4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`，缺口 4 归批次 3，缺口 2/7 待产品决策，见「最近完成」首条。）
+4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`、批次 3 已修缺口 4 `a505ec4`，D 级缺口全部关闭，缺口 2/7 待产品决策，见「最近完成」首两条。）
 
 **独立真实验收线：** X-01 核实实际运行版本及数据库 head（仓库记录 `0071_activity_summary` 不表示运行库已升级）；MU-04、Hermes、技能真实连接、邮件/管家旅程、M2 20+20 样本、桌宠和硬件按条件执行。环境不足时登记阻塞，继续可独立推进的软件批次。
 
@@ -434,6 +434,8 @@
 - [x] 验收后按 `docs/07` 的实施顺序接真实数据：health/activity/usage/quality/conflicts/pairing/diagnostics + logs/privacy/system 三个聚合 dashboard（含实时日志独立 Tab）已全部接入真实数据；Trace、隐私审计、备份恢复和成本能力按 M3B 计划推进。
 
 ## 3. 最近完成
+
+- [x] 2026-12-08 `B-04 批次 3：修复 D 级缺口 4——投递准入惰性收口 unknown 与确定性接替 not_started`：缺口 4 双根因（recover 只转移 Run 不闭来源；brief/review/plan 恒定 request_id 被 failed Run 永久挡回）修复集中在 runs/delivery.py deliver_once 准入段（惰性收口点 repository 在手上，recover 与调用方零改动）——failed+unknown → repository.finish(state="unknown", reason="delivery_interrupted") 按"一次终态投递"闭单、不重放；failed+not_started → 确定性接替身份 uuid5(aria:delivery-retry:{source_id}:{victim_id}) 重试（savepoint 循环+唯一约束围栏并发）；running/succeeded/cancelled 维持 False（用户取消不接替）。附带：plan 报告死亡/计划重完成后可重试；focus 周期 unknown re-invocation 经 finish 闭单（缺口 5 恢复期直接 mark_nudged 仍缺，登记）。**测试**：test_delivery_runs 新增 3 项（recover unknown 端到端不重放、recover not_started 接替重投、cancelled 不接替）。**验证**：架构门禁零豁免；受影响回归 18 文件全绿；ruff/format/mypy（2 文件）零错；全量 `-n 4` 失败集 29 项与 2026-12-01 冻结基线逐一一致（分布同基线）、零新增。**限制**：未跑 PG 集成；task 源理论接替路径被 inspect 拒绝（无生产触发方）；cancelled 来源保持 pending 为取消语义。业务提交哈希 `a505ec4`（已回填）。
 
 - [x] 2026-12-08 `B-04 批次 2：修复 D 级缺口 1/3——任务提醒投递 Run 化与来源 Run 取消级联扩充`：**缺口 1**——tasks/models.py `ClaimedTask.run_id` 收紧为必填 UUID（store.py `_claim` 恒铸造 run_id 并预登记，直投分支自 0df2971 起为死路径）；tasks/scheduler.py `_fire` 删除 run_id 为空的直投分支（原 :176-206，无 Run/deadline/取消/回执），一律经 deliver_once 以 TaskItemDeliverySource+run_id 承载；删除无生产调用方的 store.finish_firing。**缺口 3**——runs/store.py cancel_work 级联匹配由 `deleg.%|job.id==run_id` 扩至 workflow.distill 与 plan.completed.report 两类 task_run_id 绑定 Job（来源 Run 取消时排队 Job 即取消、未绑定 kind 不受级联影响，与 00 §152 闭包契约一致）；在途执行仍靠 work_cancel_requested 协作停止（best-effort 登记不变）。**测试**——test_tasks 唯一性测试改走真实 deliver_once；test_job_lifecycle_fence 新增来源绑定计划 Job 取消级联。**验证**：架构门禁零豁免；受影响回归 5 文件 73 项全绿；ruff/mypy（4 文件）零错；format 限本批文件（仓库基线非 format 干净）；全量 `-n 4` 失败集 29 项与 2026-12-01 冻结基线逐一一致（分布同基线）、零新增。**限制**：未跑 PG 集成；缺口 4 归批次 3；缺口 2/7 决策先行未动。业务提交哈希 `a61615d`（已回填）。
 
