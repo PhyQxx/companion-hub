@@ -5,7 +5,7 @@ import hashlib
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import Field, TypeAdapter, ValidationError
 from sqlalchemy import select, update
@@ -115,46 +115,84 @@ async def deliver_once(
                 return False
             if not owner_active:
                 raise BudgetDenied("budget_owner_invalid")
-            source = await repository.inspect(session, fingerprint, identifier)
-            # The source write fence serializes this request's admission.
-            # Reuse an accepted request before attempting a colliding INSERT;
-            # keep source/owner validation and never replay its transport.
-            existing_id = await session.scalar(
-                select(TaskRunRecord.id).where(
-                    TaskRunRecord.user_id == user_id, TaskRunRecord.request_id == request_id
+            # Interrupted attempts close lazily here, where the repository is
+            # already in hand: an unknown dispatch is one consumed terminal
+            # attempt (finish, never replayed); a not_started one dispatched
+            # nothing and is superseded by a deterministic successor identity
+            # so the same source can retry. Live, succeeded and cancelled
+            # attempts keep owning the request.
+            for _ in range(4):
+                source = await repository.inspect(session, fingerprint, identifier)
+                existing = await session.scalar(
+                    select(TaskRunRecord)
+                    .where(
+                        TaskRunRecord.user_id == user_id,
+                        TaskRunRecord.request_id == request_id,
+                    )
+                    .with_for_update()
                 )
-            )
-            if existing_id is not None:
+                if existing is not None:
+                    if (
+                        existing.status == "failed"
+                        and existing.contract.get("dispatch_state") == "unknown"
+                    ):
+                        await repository.finish(
+                            session,
+                            run_id=existing.id,
+                            entry=entry,
+                            channels=[],
+                            reason="delivery_interrupted",
+                            state="unknown",
+                            now=now,
+                        )
+                        return False
+                    if (
+                        existing.status == "failed"
+                        and existing.contract.get("dispatch_state") == "not_started"
+                    ):
+                        identifier = uuid5(
+                            NAMESPACE_URL,
+                            f"aria:delivery-retry:{source_id}:{existing.id}",
+                        )
+                        request_id = repository.request_key(entry, identifier)
+                        continue
+                    return False
+                created = TaskRunRecord(
+                    id=identifier,
+                    user_id=user_id,
+                    parent_run_id=parent_id,
+                    request_id=request_id,
+                    status="accepted",
+                    privacy_level=source.privacy_level,
+                    contract={
+                        "entry": entry,
+                        "source_id": str(source_id),
+                        "budget_parent_id": str(parent_id) if parent_id else None,
+                        **source.contract_fields(),
+                        "criterion": "delivery_channels_returned",
+                        "required_work": [],
+                        "dispatch_state": "not_started",
+                        "source_content_sha256": fingerprint,
+                    },
+                    budget=config.model_dump(mode="json") if parent is None else None,
+                    deadline=deadline,
+                    created_at=now,
+                    updated_at=now,
+                    state_version=1,
+                    event_seq=0,
+                    cancel_epoch=0,
+                )
+                try:
+                    async with session.begin_nested():
+                        session.add(created)
+                        await session.flush()
+                        await append_run_event(session, created, "run.accepted")
+                        await transition_run(session, created.id, "running")
+                except IntegrityError:
+                    continue
+                break
+            else:
                 return False
-            created = TaskRunRecord(
-                id=identifier,
-                user_id=user_id,
-                parent_run_id=parent_id,
-                request_id=request_id,
-                status="accepted",
-                privacy_level=source.privacy_level,
-                contract={
-                    "entry": entry,
-                    "source_id": str(source_id),
-                    "budget_parent_id": str(parent_id) if parent_id else None,
-                    **source.contract_fields(),
-                    "criterion": "delivery_channels_returned",
-                    "required_work": [],
-                    "dispatch_state": "not_started",
-                    "source_content_sha256": fingerprint,
-                },
-                budget=config.model_dump(mode="json") if parent is None else None,
-                deadline=deadline,
-                created_at=now,
-                updated_at=now,
-                state_version=1,
-                event_seq=0,
-                cancel_epoch=0,
-            )
-            session.add(created)
-            await session.flush()
-            await append_run_event(session, created, "run.accepted")
-            await transition_run(session, created.id, "running")
     except IntegrityError as error:
         async with database.sessions() as session:
             existing = await session.scalar(

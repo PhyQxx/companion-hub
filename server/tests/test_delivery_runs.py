@@ -244,6 +244,166 @@ async def test_parent_budget_reuse_and_recovery_no_replay(database: Database) ->
         assert view is not None and view.status == "unknown"
 
 
+async def test_recovered_unknown_attempt_closes_source_without_replay(
+    database: Database,
+) -> None:
+    owner, source = await seed(database, DailyBriefRecord)
+    calls = 0
+
+    async def dispatch() -> list[str]:
+        nonlocal calls
+        calls += 1
+        return ["web"]
+
+    assert await deliver_once(
+        database,
+        source_repository=BriefDeliverySource(source, owner),
+        source_id=source,
+        user_id=owner,
+        text="private synthetic body",
+        entry="fixture.delivery",
+        config=RunBudgetConfig(enabled=False),
+        dispatch=dispatch,
+    )
+    async with database.sessions.begin() as session:
+        # Simulate a persisted crash after dispatch started, before the
+        # in-process finish could close the source.
+        run = await session.get(TaskRunRecord, source)
+        assert run is not None
+        run.status = "running"
+        run.contract = {**run.contract, "dispatch_state": "started"}
+        run.deadline = datetime.now(UTC) - timedelta(seconds=1)
+        brief = await session.get(DailyBriefRecord, source)
+        assert brief is not None
+        brief.status = "pending"
+        brief.delivered_at = None
+        brief.channels = []
+    assert await recover_expired_deliveries(database) == 1
+    async with database.sessions() as session:
+        run = await session.get(TaskRunRecord, source)
+        assert run is not None
+        assert run.status == "failed" and run.contract["dispatch_state"] == "unknown"
+        assert (await session.get(DailyBriefRecord, source)).status == "pending"
+
+    async def replay() -> list[str]:
+        pytest.fail("must not re-dispatch unknown work")
+
+    assert not await deliver_once(
+        database,
+        source_repository=BriefDeliverySource(source, owner),
+        source_id=source,
+        user_id=owner,
+        text="private synthetic body",
+        entry="fixture.delivery",
+        config=RunBudgetConfig(enabled=False),
+        dispatch=replay,
+    )
+    assert calls == 1
+    async with database.sessions() as session:
+        brief = await session.get(DailyBriefRecord, source)
+        assert brief is not None
+        assert brief.status == "delivered" and brief.channels == []
+
+
+async def test_recovered_not_started_attempt_supersedes_and_redelivers(
+    database: Database,
+) -> None:
+    owner, source = await seed(database, DailyBriefRecord)
+
+    async def dispatch() -> list[str]:
+        return ["web"]
+
+    assert await deliver_once(
+        database,
+        source_repository=BriefDeliverySource(source, owner),
+        source_id=source,
+        user_id=owner,
+        text="private synthetic body",
+        entry="fixture.delivery",
+        config=RunBudgetConfig(enabled=False),
+        dispatch=dispatch,
+    )
+    async with database.sessions.begin() as session:
+        # Simulate a persisted crash before the transport started.
+        run = await session.get(TaskRunRecord, source)
+        assert run is not None
+        run.status = "running"
+        run.contract = {**run.contract, "dispatch_state": "not_started"}
+        run.deadline = datetime.now(UTC) - timedelta(seconds=1)
+        brief = await session.get(DailyBriefRecord, source)
+        assert brief is not None
+        brief.status = "pending"
+        brief.delivered_at = None
+        brief.channels = []
+    assert await recover_expired_deliveries(database) == 1
+
+    async def redeliver() -> list[str]:
+        return ["web_chat"]
+
+    assert await deliver_once(
+        database,
+        source_repository=BriefDeliverySource(source, owner),
+        source_id=source,
+        user_id=owner,
+        text="private synthetic body",
+        entry="fixture.delivery",
+        config=RunBudgetConfig(enabled=False),
+        dispatch=redeliver,
+    )
+    async with database.sessions() as session:
+        runs = list(
+            await session.scalars(select(TaskRunRecord).where(TaskRunRecord.user_id == owner))
+        )
+        assert len(runs) == 2
+        assert {run.status for run in runs} == {"failed", "succeeded"}
+        assert all(run.contract["criterion"] == "delivery_channels_returned" for run in runs)
+        assert len({run.id for run in runs}) == 2
+        brief = await session.get(DailyBriefRecord, source)
+        assert brief is not None
+        assert brief.status == "delivered" and brief.channels == ["web_chat"]
+
+
+async def test_cancelled_delivery_attempt_is_not_superseded(database: Database) -> None:
+    owner, source = await seed(database, DailyBriefRecord)
+
+    async def dispatch() -> list[str]:
+        pytest.fail("must not dispatch")
+
+    with pytest.raises(BudgetDenied, match="no_deliverer"):
+        await deliver_once(
+            database,
+            source_repository=BriefDeliverySource(source, owner),
+            source_id=source,
+            user_id=owner,
+            text="private synthetic body",
+            entry="fixture.delivery",
+            config=RunBudgetConfig(enabled=False),
+            dispatch=dispatch,
+            unavailable_reason="no_deliverer",
+        )
+    async with database.sessions.begin() as session:
+        run = await session.get(TaskRunRecord, source)
+        assert run is not None
+        run.status = "cancelled"
+        run.contract = {**run.contract, "dispatch_state": "not_started"}
+
+    async def redeliver() -> list[str]:
+        pytest.fail("must not dispatch against a cancelled attempt")
+
+    assert not await deliver_once(
+        database,
+        source_repository=BriefDeliverySource(source, owner),
+        source_id=source,
+        user_id=owner,
+        text="private synthetic body",
+        entry="fixture.delivery",
+        config=RunBudgetConfig(enabled=False),
+        dispatch=redeliver,
+    )
+    async with database.sessions() as session:
+        assert (await session.get(DailyBriefRecord, source)).status == "pending"
+
+
 async def test_changed_source_blocks_transport_even_with_budget_disabled(
     database: Database,
 ) -> None:
