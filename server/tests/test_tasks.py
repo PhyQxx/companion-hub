@@ -12,8 +12,10 @@ from sqlalchemy import select
 
 from app.api import create_tasks_router
 from app.auth import AuthService
+from app.config.models import RunBudgetConfig
 from app.db import AppUserRecord, Base, Database, TaskItemRecord, create_database
 from app.ids import uuid7
+from app.runs.delivery import deliver_once
 from app.schemas.common import PrivacyLevel
 from app.tasks import (
     ClaimedTask,
@@ -25,6 +27,7 @@ from app.tasks import (
     TaskTrigger,
     compute_next_fire,
 )
+from app.tasks.delivery_sources import TaskItemDeliverySource
 
 
 @pytest.fixture
@@ -210,11 +213,26 @@ async def test_claim_due_oneshot_exactly_once(database: Database, user_id: UUID)
     assert second == []
     firing = await store.get_task(user_id, task.id)
     assert firing.status == TaskStatus.FIRING
-    await store.finish_firing(task.id, delivery={"channels": ["web_chat"]})
+
+    async def dispatch() -> list[str] | None:
+        return ["web_chat"]
+
+    await deliver_once(
+        database,
+        source_repository=TaskItemDeliverySource(task.id, user_id),
+        source_id=task.id,
+        run_id=first[0].run_id,
+        user_id=user_id,
+        text="⏰ 提醒：只提醒一次",
+        entry="task.due",
+        config=RunBudgetConfig(),
+        dispatch=dispatch,
+    )
     finished = await store.get_task(user_id, task.id)
     assert finished.status == TaskStatus.DONE
     assert finished.fire_count == 1
-    assert finished.last_delivery == {"channels": ["web_chat"]}
+    assert finished.last_delivery is not None
+    assert finished.last_delivery["channels"] == ["web_chat"]
     # 已完成后不再触发
     assert await store.claim_due(now=NOW + timedelta(minutes=10)) == []
 

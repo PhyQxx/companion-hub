@@ -370,3 +370,54 @@ async def test_recovery_rolls_back_job_when_run_transition_fails(
         assert record.status == "admitted" and record.lease_owner == "fixture-worker"
         assert record.error_code is None and record.completed_at is None
         assert run.status == "running"
+
+
+async def test_run_cancel_cancels_source_bound_plan_jobs(database: Database, user_id: UUID) -> None:
+    """来源 Run 取消闭包覆盖 workflow.distill 与 plan.completed.report。
+
+    两类 Job 与 deleg.* 一样绑定 task_run_id；取消来源 Run 时排队 Job 取消、
+    未绑定的其他 kind 不受级联影响。
+    """
+    from app.db import TaskRunRecord
+    from app.ids import uuid7
+    from app.runs.store import RunStore
+
+    engine = JobEngine(database)
+    distill = await engine.submit(
+        "workflow.distill", {}, owner=str(user_id), resource_class="fixture"
+    )
+    report = await engine.submit(
+        "plan.completed.report", {}, owner=str(user_id), resource_class="fixture"
+    )
+    unrelated = await engine.submit("fixture", {}, owner=str(user_id), resource_class="fixture")
+    run_id = uuid7()
+    now = datetime.now(UTC)
+    async with database.sessions.begin() as session:
+        session.add(
+            TaskRunRecord(
+                id=run_id,
+                user_id=user_id,
+                status="running",
+                contract={"entry": "background"},
+                privacy_level="L1",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.flush()
+        await session.execute(
+            update(JobRecord)
+            .where(JobRecord.id.in_([distill.id, report.id, unrelated.id]))
+            .values(task_run_id=run_id)
+        )
+
+    changed, generations = await RunStore(database).cancel_work(run_id, user_id=user_id)
+    assert changed is True and generations == ()
+    async with database.sessions() as session:
+        statuses = {
+            job_id: (await session.get_one(JobRecord, job_id)).status
+            for job_id in (distill.id, report.id, unrelated.id)
+        }
+    assert statuses[distill.id] == "cancelled"
+    assert statuses[report.id] == "cancelled"
+    assert statuses[unrelated.id] == "queued"

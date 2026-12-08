@@ -231,7 +231,14 @@ class RunStore:
                     .where(
                         JobRecord.task_run_id == run_id,
                         JobRecord.owner == str(user_id),
-                        (JobRecord.kind.like("deleg.%") | (JobRecord.id == run_id)),
+                        # deleg.* 与来源绑定计划的两类 Job（workflow.distill /
+                        # plan.completed.report）同属来源 Run 的取消闭包：
+                        # 排队即取消、在途协作停止，与对话清理闭包一致。
+                        (
+                            JobRecord.kind.like("deleg.%")
+                            | (JobRecord.id == run_id)
+                            | JobRecord.kind.in_(("workflow.distill", "plan.completed.report"))
+                        ),
                     )
                     .order_by(JobRecord.id)
                     .with_for_update()

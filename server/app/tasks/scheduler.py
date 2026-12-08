@@ -138,69 +138,35 @@ class TaskScheduler:
             logger.exception("task event trigger failed for %s", event.kind)
 
     async def _fire(self, task: ClaimedTask, *, trigger_kind: str) -> None:
-        if task.run_id is not None:
+        async def dispatch() -> list[str] | None:
+            assert self._deliverer is not None
+            return await self._deliverer(
+                task_delivery_text(task.title, task.notes),
+                user_id=task.user_id,
+                task_id=task.id,
+                privacy_level=task.privacy_level,
+                trigger_kind=trigger_kind,
+            )
 
-            async def dispatch() -> list[str] | None:
-                assert self._deliverer is not None
-                return await self._deliverer(
-                    task_delivery_text(task.title, task.notes),
-                    user_id=task.user_id,
-                    task_id=task.id,
-                    privacy_level=task.privacy_level,
-                    trigger_kind=trigger_kind,
-                )
-
-            caller = asyncio.current_task()
+        caller = asyncio.current_task()
+        if caller is not None:
+            self._dispatches.add(caller)
+        try:
+            await deliver_once(
+                self._store.database,
+                source_repository=TaskItemDeliverySource(task.id, task.user_id),
+                source_id=task.id,
+                run_id=task.run_id,
+                user_id=task.user_id,
+                text=task_delivery_text(task.title, task.notes),
+                entry=trigger_kind,
+                config=self._budget_loader(),
+                dispatch=dispatch,
+                unavailable_reason="no_deliverer" if self._deliverer is None else None,
+            )
+        except BudgetDenied as error:
+            logger.info("task %s delivery stopped (%s)", task.id, error.reason_code)
+        finally:
             if caller is not None:
-                self._dispatches.add(caller)
-            try:
-                await deliver_once(
-                    self._store.database,
-                    source_repository=TaskItemDeliverySource(task.id, task.user_id),
-                    source_id=task.id,
-                    run_id=task.run_id,
-                    user_id=task.user_id,
-                    text=task_delivery_text(task.title, task.notes),
-                    entry=trigger_kind,
-                    config=self._budget_loader(),
-                    dispatch=dispatch,
-                    unavailable_reason="no_deliverer" if self._deliverer is None else None,
-                )
-            except BudgetDenied as error:
-                logger.info("task %s delivery stopped (%s)", task.id, error.reason_code)
-            finally:
-                if caller is not None:
-                    self._dispatches.discard(caller)
-            self.fired_count += 1
-            return
-        text = f"⏰ 提醒：{task.title}"
-        if task.notes:
-            text = f"{text}\n{task.notes}"
-        channels: list[str] | None = None
-        reason_code: str | None = None
-        if self._deliverer is None:
-            reason_code = "no_deliverer"
-        else:
-            try:
-                channels = await self._deliverer(
-                    text,
-                    user_id=task.user_id,
-                    task_id=task.id,
-                    privacy_level=task.privacy_level,
-                    trigger_kind=trigger_kind,
-                )
-            except Exception as error:
-                reason_code = f"deliver_error:{type(error).__name__}"
-                logger.warning("task delivery failed: %s", error)
-        if not channels and reason_code is None:
-            reason_code = "no_available_channel"
-        delivery: dict[str, Any] = {
-            "fired_at": task.fired_at.isoformat(),
-            "trigger_kind": trigger_kind,
-            "channels": channels or [],
-            "reason_code": reason_code,
-        }
-        await self._store.finish_firing(task.id, delivery=delivery)
+                self._dispatches.discard(caller)
         self.fired_count += 1
-        if not channels:
-            logger.info("task %s fired without delivery (%s)", task.id, reason_code)

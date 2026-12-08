@@ -623,37 +623,6 @@ class TaskStore:
                 claimed.append(task)
         return claimed
 
-    async def finish_firing(
-        self,
-        task_id: UUID,
-        *,
-        delivery: dict[str, object],
-        now: datetime | None = None,
-    ) -> None:
-        """一次性任务投递结束后转 done；周期任务仅记录投递结果。"""
-        moment = now or datetime.now(UTC)
-        async with self._database.sessions.begin() as session:
-            await session.execute(
-                update(TaskItemRecord)
-                .where(TaskItemRecord.id == task_id)
-                .values(
-                    last_delivery=delivery,
-                    updated_at=moment,
-                )
-            )
-            await session.execute(
-                update(TaskItemRecord)
-                .where(
-                    TaskItemRecord.id == task_id,
-                    TaskItemRecord.status == str(TaskStatus.FIRING),
-                )
-                .values(
-                    status=str(TaskStatus.DONE),
-                    completed_at=moment,
-                    next_fire_at=None,
-                )
-            )
-
     async def recover_interrupted(self, *, now: datetime | None = None) -> int:
         """Do not reclaim another process's live Run or a newly claimed source."""
         moment = now or datetime.now(UTC)
