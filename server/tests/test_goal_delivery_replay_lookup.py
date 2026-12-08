@@ -65,12 +65,14 @@ async def test_goal_replay_checks_existing_run_under_source_lock(
                 return ["web_chat"]
 
             first = asyncio.create_task(
-                GoalReminderScheduler(store, deliverer=dispatch)._remind(item)
+                GoalReminderScheduler(store, database, deliverer=dispatch)._remind(item)
             )
             await asyncio.wait_for(started.wait(), 3)
             event.listen(database.engine.sync_engine, "before_cursor_execute", before_execute)
             installed = True
-            schedulers = [GoalReminderScheduler(store, deliverer=dispatch) for _ in range(7)]
+            schedulers = [
+                GoalReminderScheduler(store, database, deliverer=dispatch) for _ in range(7)
+            ]
             results = await asyncio.gather(
                 *(scheduler._remind(item) for scheduler in schedulers), return_exceptions=True
             )

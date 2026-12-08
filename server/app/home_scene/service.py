@@ -15,8 +15,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.cognition.action_plan import ActionInvocation, ActionPlanService
-from app.cognition.action_registry import ActionRegistry
+from app.cognition.action_plan import ActionInvocation
+from app.cognition.action_ports import ActionPlanningPort, ActionRegistryPort
 from app.home_scene.models import (
     MANUAL_TRIGGER,
     HomeSceneStep,
@@ -32,8 +32,8 @@ class HomeSceneService:
     def __init__(
         self,
         store: HomeSceneStore,
-        plans: Callable[[], ActionPlanService] | ActionPlanService,
-        registry: ActionRegistry,
+        plans: Callable[[], ActionPlanningPort] | ActionPlanningPort,
+        registry: ActionRegistryPort,
         *,
         clock: Callable[[], datetime] | None = None,
     ) -> None:

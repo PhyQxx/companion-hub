@@ -4,7 +4,8 @@ import hashlib
 import json
 from typing import Any
 
-from app.cognition.action_registry import ActionRegistry, CompiledAction
+from app.cognition.action_ports import ActionRegistryPort
+from app.cognition.action_registry import CompiledAction
 from app.schemas.evaluation import WorkflowFixtureRequest
 
 from .models import WorkflowStep
@@ -23,7 +24,7 @@ def _hash(value: object) -> str:
 
 
 def compile_steps(
-    registry: ActionRegistry, steps: list[WorkflowStep]
+    registry: ActionRegistryPort, steps: list[WorkflowStep]
 ) -> list[CompiledAction] | None:
     try:
         if not 1 <= len(steps) <= 10:
@@ -33,13 +34,13 @@ def compile_steps(
         return None
 
 
-def compiled_hash(registry: ActionRegistry, steps: list[WorkflowStep]) -> str:
+def compiled_hash(registry: ActionRegistryPort, steps: list[WorkflowStep]) -> str:
     compiled = compile_steps(registry, steps)
     return _hash([item.model_dump(mode="json") for item in compiled] if compiled else None)
 
 
 def evaluate_fixture(
-    registry: ActionRegistry,
+    registry: ActionRegistryPort,
     baseline: list[WorkflowStep] | None,
     candidate: list[WorkflowStep],
     corpus: WorkflowFixtureRequest,

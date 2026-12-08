@@ -17,7 +17,8 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from app.cognition import CognitiveCycle, CognitiveDecision, DecisionKind, SemanticEvent
+from app.cognition import CognitiveDecision, DecisionKind, SemanticEvent
+from app.cognition.ports import CognitiveCyclePort
 from app.context.owners import default_owner_id
 from app.db import AppUserRecord, Database, DeviceClientRecord
 from app.ids import uuid7
@@ -65,7 +66,7 @@ class SafetyActivityScheduler:
         deliver: Deliver,
         tracker: ActivityTracker,
         *,
-        cognitive_cycle: CognitiveCycle | None = None,
+        cognitive_cycle: CognitiveCyclePort | None = None,
         clock: Clock | None = None,
         sleeper: Sleeper | None = None,
     ) -> None:
@@ -126,10 +127,7 @@ class SafetyActivityScheduler:
         if last is None or now - last < threshold:
             return
         last_reminded = self._last_reminded.get(user_id)
-        if (
-            last_reminded is not None
-            and now - last_reminded < REMIND_COOLDOWN
-        ):
+        if last_reminded is not None and now - last_reminded < REMIND_COOLDOWN:
             return
         hours_text = f"{float(config.inactivity_hours):g} 小时"
         message = (

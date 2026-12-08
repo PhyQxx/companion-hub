@@ -325,7 +325,7 @@ async def test_goal_scheduler_reminds_via_deliverer(database: Database, user_id:
         due_at=NOW + timedelta(hours=12),
     )
     deliverer = RecordingDeliverer()
-    scheduler = GoalReminderScheduler(store, deliverer=deliverer)
+    scheduler = GoalReminderScheduler(store, database, deliverer=deliverer)
     assert await scheduler.run_once(now=NOW) == 1
     assert len(deliverer.calls) == 1
     assert deliverer.calls[0]["goal_id"] == goal.id

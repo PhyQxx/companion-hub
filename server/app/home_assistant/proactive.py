@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select
 
-from app.cognition import CognitiveCycle, CognitiveDecision, DecisionKind, SemanticEvent
+from app.cognition import CognitiveDecision, DecisionKind, SemanticEvent
+from app.cognition.ports import CognitiveCyclePort
 from app.config import (
     ConfigStore,
     DatabaseConfigStore,
@@ -44,7 +45,7 @@ class HomeAssistantProactiveEngine:
         config_store: ConfigStore | DatabaseConfigStore,
         read_state: ReadState,
         deliver: Deliver,
-        cognitive_cycle: CognitiveCycle | None = None,
+        cognitive_cycle: CognitiveCyclePort | None = None,
         perception_pipeline: PerceptionPipeline | None = None,
         safety: Any | None = None,
     ) -> None:
@@ -595,9 +596,13 @@ def _semantic_transition(
     if domain == "binary_sensor" and device_class in {"presence", "occupancy", "motion"}:
         present = new_value in {"on", "home", "present", "detected"}
         return (
-            "presence.changed",
-            f"{policy.display_name} 的稳定存在状态发生变化",
-            "检测到存在状态发生变化。",
-            5,
-        ) if present or old_value in {"on", "home", "present", "detected"} else None
+            (
+                "presence.changed",
+                f"{policy.display_name} 的稳定存在状态发生变化",
+                "检测到存在状态发生变化。",
+                5,
+            )
+            if present or old_value in {"on", "home", "present", "detected"}
+            else None
+        )
     return None

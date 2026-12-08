@@ -20,7 +20,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.cognition.store import CognitiveStore
 from app.config.models import RunBudgetConfig
 from app.db import AppUserRecord, DailyReviewRecord, Database, TaskRunRecord
 from app.ids import uuid7
@@ -29,6 +28,7 @@ from app.runs.delivery_sources import SqlDeliverySourceRepository
 from app.schemas.common import PrivacyLevel
 from app.tasks.store import TaskStore
 
+from .report_ports import ReportGoalQuery
 from .review_core import MAX_ITEMS_PER_SECTION as MAX_ITEMS_PER_SECTION
 from .review_core import MAX_TEXT_CHARS as MAX_TEXT_CHARS
 from .review_core import DailyReviewCollector
@@ -64,7 +64,7 @@ class DailyReviewService(DailyReviewCollector):
         self,
         database: Database,
         task_store: TaskStore,
-        cognitive_store: CognitiveStore,
+        cognitive_store: ReportGoalQuery,
         *,
         calendar_store: Any | None = None,
         timezone_name: str = "Asia/Shanghai",

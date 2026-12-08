@@ -248,7 +248,7 @@ async def test_goal_reminder_revalidates_claim_after_privacy_change(database: Da
         calls += 1
         return ["web_chat"]
 
-    scheduler = GoalReminderScheduler(store, deliverer=dispatch)
+    scheduler = GoalReminderScheduler(store, database, deliverer=dispatch)
     await scheduler._remind(claimed[0])
     assert calls == 0
 

@@ -13,9 +13,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, create_model
 
+from app.cognition.action_ports import ActionRegistryPort
 from app.cognition.action_registry import (
     ActionDefinition,
-    ActionRegistry,
     ActionRisk,
     ConfirmationPolicy,
     VerificationPolicy,
@@ -61,7 +61,7 @@ def write_arguments_model(operation: SkillOperation) -> type[BaseModel] | None:
 
 
 def sync_skill_actions(
-    registry: ActionRegistry, skills: Sequence[SkillView]
+    registry: ActionRegistryPort, skills: Sequence[SkillView]
 ) -> SkillActionSyncReport:
     """Overwrite-sync ``skill.<name>.<operation>`` actions; stale ones removed."""
     desired: dict[str, tuple[ActionDefinition, type[BaseModel]]] = {}

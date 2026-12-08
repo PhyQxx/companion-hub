@@ -13,9 +13,9 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.cognition.action_ports import ActionRegistryPort
 from app.cognition.action_registry import (
     ActionDefinition,
-    ActionRegistry,
     ActionRisk,
     ConfirmationPolicy,
     VerificationPolicy,
@@ -46,7 +46,7 @@ def build_arguments_model(schema: Any) -> type[BaseModel] | None:
     return wrap_nested(flat) if flat is not None else None
 
 
-def sync_mcp_actions(registry: ActionRegistry, manager: McpManager) -> McpActionSyncReport:
+def sync_mcp_actions(registry: ActionRegistryPort, manager: McpManager) -> McpActionSyncReport:
     """把目录中的写工具覆盖式同步进注册表；目录消失的动作被移除。"""
     desired: dict[str, tuple[ActionDefinition, type[BaseModel]]] = {}
     skipped: list[tuple[str, str]] = []

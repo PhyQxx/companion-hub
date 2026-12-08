@@ -22,7 +22,6 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.cognition.store import CognitiveStore
 from app.config.models import RunBudgetConfig
 from app.contacts.store import ContactStore
 from app.db import AppUserRecord, DailyBriefRecord, Database, TaskRunRecord
@@ -46,6 +45,7 @@ from .brief_models import BriefFact as BriefFact
 from .brief_models import BriefView as BriefView
 from .brief_models import BriefWeather as BriefWeather
 from .brief_models import BriefWeatherFetcher as BriefWeatherFetcher
+from .report_ports import ReportGoalQuery
 
 TRIGGER_KIND_BRIEF = "brief.daily"
 
@@ -71,7 +71,7 @@ class DailyBriefService(DailyBriefCollector):
         self,
         database: Database,
         task_store: TaskStore,
-        cognitive_store: CognitiveStore,
+        cognitive_store: ReportGoalQuery,
         *,
         contact_store: ContactStore | None = None,
         calendar_store: Any | None = None,

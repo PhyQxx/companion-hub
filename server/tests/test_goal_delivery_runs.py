@@ -69,7 +69,7 @@ async def test_duplicate_claim_has_one_dispatch_and_budget(database: Database) -
         await asyncio.sleep(0.05)
         return ["web_chat"]
 
-    schedulers = [GoalReminderScheduler(store, deliverer=dispatch) for _ in range(8)]
+    schedulers = [GoalReminderScheduler(store, database, deliverer=dispatch) for _ in range(8)]
     await asyncio.gather(*(scheduler._remind(item) for scheduler in schedulers))
     rows = await roots(database)
     assert calls == len(rows) == 1
@@ -90,7 +90,7 @@ async def test_phases_are_separate_and_goal_stays_active(database: Database) -> 
         return ["desktop"]
 
     scheduler = GoalReminderScheduler(
-        store, deliverer=dispatch, budget_loader=lambda: RunBudgetConfig(enabled=False)
+        store, database, deliverer=dispatch, budget_loader=lambda: RunBudgetConfig(enabled=False)
     )
     now = datetime.now(UTC)
     assert await scheduler.run_once(now=now) == 1
@@ -124,7 +124,7 @@ async def test_controls_stop_inflight_and_preserve_unknown(
             stopped.set()
         return ["web_chat"]
 
-    scheduler = GoalReminderScheduler(store, deliverer=dispatch)
+    scheduler = GoalReminderScheduler(store, database, deliverer=dispatch)
     firing = asyncio.create_task(scheduler.run_once())
     await asyncio.wait_for(started.wait(), 3)
     if control in {"cancel", "complete"}:
@@ -164,14 +164,14 @@ async def test_failed_transport_and_no_deliverer_do_not_replay(database: Databas
         calls += 1
         raise RuntimeError("secret fixture body")
 
-    scheduler = GoalReminderScheduler(store, deliverer=dispatch)
+    scheduler = GoalReminderScheduler(store, database, deliverer=dispatch)
     assert await scheduler.run_once() == 1
     assert await scheduler.run_once() == 0
     row = (await roots(database))[0]
     assert calls == 1 and row.contract["delivery_reason"] == "RuntimeError"
     assert row.contract["dispatch_state"] == "unknown"
     _, other, _ = await seed(database)
-    assert await GoalReminderScheduler(other).run_once() == 1
+    assert await GoalReminderScheduler(other, database).run_once() == 1
     row = (await roots(database))[-1]
     assert row.contract["delivery_reason"] == "no_deliverer"
     assert row.contract["dispatch_state"] == "not_started"
@@ -223,6 +223,7 @@ async def test_timeout_retains_unknown_and_same_claim_cannot_retry(database: Dat
 
     scheduler = GoalReminderScheduler(
         store,
+        database,
         deliverer=dispatch,
         budget_loader=lambda: RunBudgetConfig(maintenance_deadline_seconds=1),
     )

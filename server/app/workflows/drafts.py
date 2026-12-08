@@ -26,7 +26,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cognition.action_registry import ActionRegistry
+from app.cognition.action_ports import ActionRegistryPort
 from app.db import (
     ActionPlanRecord,
     ActionStepRecord,
@@ -163,7 +163,7 @@ class WorkflowDraftStore:
         draft_id: UUID,
         *,
         user_id: UUID,
-        registry: ActionRegistry,
+        registry: ActionRegistryPort,
         corpus: WorkflowFixtureRequest,
     ) -> WorkflowDraftRecord:
         async with self._database.sessions.begin() as session:
@@ -314,7 +314,7 @@ class PlanDistiller:
         database: Database,
         draft_store: WorkflowDraftStore,
         *,
-        registry: ActionRegistry,
+        registry: ActionRegistryPort,
         executor: ToolExecutor | None = None,
         clock: Callable[[], datetime] | None = None,
         config_store: Any | None = None,

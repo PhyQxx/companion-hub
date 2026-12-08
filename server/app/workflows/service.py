@@ -13,8 +13,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cognition.action_plan import ActionInvocation, ActionPlanService
-from app.cognition.action_registry import ActionRegistry
+from app.cognition.action_plan import ActionInvocation
+from app.cognition.action_ports import ActionPlanningPort, ActionRegistryPort
 
 from .models import (
     WorkflowPreview,
@@ -30,8 +30,8 @@ class WorkflowService:
     def __init__(
         self,
         store: WorkflowStore,
-        registry: ActionRegistry,
-        plan_service: Callable[[], ActionPlanService] | ActionPlanService,
+        registry: ActionRegistryPort,
+        plan_service: Callable[[], ActionPlanningPort] | ActionPlanningPort,
         *,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -42,7 +42,7 @@ class WorkflowService:
         self._clock = clock or (lambda: datetime.now(UTC))
 
     @property
-    def registry(self) -> ActionRegistry:
+    def registry(self) -> ActionRegistryPort:
         return self._registry
 
     async def save_in_session(
@@ -159,5 +159,5 @@ class WorkflowService:
             )
         return details
 
-    def _plans(self) -> ActionPlanService:
+    def _plans(self) -> ActionPlanningPort:
         return self._plan_service() if callable(self._plan_service) else self._plan_service

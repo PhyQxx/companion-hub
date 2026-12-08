@@ -16,9 +16,9 @@ from typing import Protocol
 from uuid import UUID
 
 from app.cognition import ClaimedGoalReminder
-from app.cognition.store import CognitiveStore
+from app.cognition.ports import GoalReminderClaimPort
 from app.config.models import RunBudgetConfig
-from app.db import AppUserRecord, CognitiveGoalRecord
+from app.db import AppUserRecord, CognitiveGoalRecord, Database
 from app.harness.budget import BudgetDenied
 from app.ids import uuid7
 from app.runs.delivery import (
@@ -50,7 +50,8 @@ class GoalDeliverer(Protocol):
 class GoalReminderScheduler:
     def __init__(
         self,
-        store: CognitiveStore,
+        store: GoalReminderClaimPort,
+        database: Database,
         *,
         interval_seconds: float = 60.0,
         clock: Callable[[], datetime] | None = None,
@@ -59,6 +60,7 @@ class GoalReminderScheduler:
         budget_loader: Callable[[], RunBudgetConfig] | None = None,
     ) -> None:
         self._store = store
+        self._database = database
         self._interval = interval_seconds
         self._clock = clock or (lambda: datetime.now(UTC))
         self._sleep = sleeper or asyncio.sleep
@@ -104,7 +106,7 @@ class GoalReminderScheduler:
 
     async def run_once(self, *, now: datetime | None = None) -> int:
         """认领并投递到期目标提醒；返回本次触发数量（测试与手动共用）。"""
-        await recover_expired_deliveries(self._store.database)
+        await recover_expired_deliveries(self._database)
         count = 0
         for _ in range(20):
             if self._stop.is_set():
@@ -125,7 +127,7 @@ class GoalReminderScheduler:
                 return
             if not await self._store.reminder_claim_visible(item):
                 return
-            async with self._store.database.sessions() as session:
+            async with self._database.sessions() as session:
                 owner = await session.get(AppUserRecord, item.user_id)
                 if owner is None or owner.status != "active":
                     return
@@ -147,7 +149,7 @@ class GoalReminderScheduler:
 
             try:
                 admitted = await deliver_once(
-                    self._store.database,
+                    self._database,
                     source_repository=SqlDeliverySourceRepository(
                         CognitiveGoalRecord, item.goal.id, item.user_id, claim
                     ),

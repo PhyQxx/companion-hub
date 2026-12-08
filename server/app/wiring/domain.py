@@ -467,6 +467,7 @@ def assemble_domain(
     goal_reminder_scheduler = (
         GoalReminderScheduler(
             cognitive_store,
+            runtime_database,
             interval_seconds=float(os.getenv("ARIA_GOAL_REMINDER_INTERVAL", "60")),
             budget_loader=lambda: (
                 runtime_config.current.config.run_budget
@@ -474,7 +475,7 @@ def assemble_domain(
                 else RunBudgetConfig()
             ),
         )
-        if cognitive_store is not None
+        if cognitive_store is not None and runtime_database is not None
         else None
     )
     focus_service = (
