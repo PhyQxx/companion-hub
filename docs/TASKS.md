@@ -1,6 +1,6 @@
 # Aria 当前任务
 
-> 最后更新：2026-12-08（B-04 批次 1 盘点完成：17 类入口任务关联逐个核对落 00 §160，登记缺口 13 项（D 级 4、决策先行 2），见「最近完成」首条；A-03 已交付 `6282692`，见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
+> 最后更新：2026-12-08（B-04 批次 2 交付：缺口 1/3 关闭——任务提醒投递统一走 deliver_once Run 路径、来源 Run 取消级联扩至 workflow.distill/plan.completed.report，见「最近完成」首条；B-04 批次 1 盘点（缺口 13 项）与 A-03 见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
 > 详细设计入口：[00-产品与架构.md](./00-产品与架构.md)
 > **进度查看入口：[整体架构与 Harness 改造进度](./架构改造进度.md)**（模块状态、剩余工作包、验收缺口和下一批队列）
 
@@ -43,7 +43,7 @@
 3. **B-03 / SUMMARY-01 策略准备。**
    - [ ] 按 §156 G2/G3/G6/G9 形成台账 kind 与恢复语义、软取消行/safety 保留期限、候选审阅迁移的决策表；决策明确后再实现迁移及重放回归。
    - [ ] 先核对已有 G7 会话来源作废覆盖，补列其他来源删除、独立总结删除后禁止重生成、旧备份恢复的合同；实现前同步设计文档，避免重复实现已交付部分。
-4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`，见「最近完成」首两条。）
+4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`，缺口 4 归批次 3，缺口 2/7 待产品决策，见「最近完成」首条。）
 
 **独立真实验收线：** X-01 核实实际运行版本及数据库 head（仓库记录 `0071_activity_summary` 不表示运行库已升级）；MU-04、Hermes、技能真实连接、邮件/管家旅程、M2 20+20 样本、桌宠和硬件按条件执行。环境不足时登记阻塞，继续可独立推进的软件批次。
 
@@ -434,6 +434,8 @@
 - [x] 验收后按 `docs/07` 的实施顺序接真实数据：health/activity/usage/quality/conflicts/pairing/diagnostics + logs/privacy/system 三个聚合 dashboard（含实时日志独立 Tab）已全部接入真实数据；Trace、隐私审计、备份恢复和成本能力按 M3B 计划推进。
 
 ## 3. 最近完成
+
+- [x] 2026-12-08 `B-04 批次 2：修复 D 级缺口 1/3——任务提醒投递 Run 化与来源 Run 取消级联扩充`：**缺口 1**——tasks/models.py `ClaimedTask.run_id` 收紧为必填 UUID（store.py `_claim` 恒铸造 run_id 并预登记，直投分支自 0df2971 起为死路径）；tasks/scheduler.py `_fire` 删除 run_id 为空的直投分支（原 :176-206，无 Run/deadline/取消/回执），一律经 deliver_once 以 TaskItemDeliverySource+run_id 承载；删除无生产调用方的 store.finish_firing。**缺口 3**——runs/store.py cancel_work 级联匹配由 `deleg.%|job.id==run_id` 扩至 workflow.distill 与 plan.completed.report 两类 task_run_id 绑定 Job（来源 Run 取消时排队 Job 即取消、未绑定 kind 不受级联影响，与 00 §152 闭包契约一致）；在途执行仍靠 work_cancel_requested 协作停止（best-effort 登记不变）。**测试**——test_tasks 唯一性测试改走真实 deliver_once；test_job_lifecycle_fence 新增来源绑定计划 Job 取消级联。**验证**：架构门禁零豁免；受影响回归 5 文件 73 项全绿；ruff/mypy（4 文件）零错；format 限本批文件（仓库基线非 format 干净）；全量 `-n 4` 失败集 29 项与 2026-12-01 冻结基线逐一一致（分布同基线）、零新增。**限制**：未跑 PG 集成；缺口 4 归批次 3；缺口 2/7 决策先行未动。业务提交哈希 `a61615d`（已回填）。
 
 - [x] 2026-12-08 `B-04 批次 1：剩余入口任务关联逐入口清单盘点（只读，无行为变化）`：以六个 TaskRunRecord 创建点为漏斗核对上游 17 类入口（聊天回合、邮件/浏览/屏幕感知、会议摘要、认知审议、系统探活、capture_screen 工具、委派 Job/技能研究、workflow.distill、plan.completed.report、任务提醒、每日简报/复盘、目标提醒、焦点提醒、语音投递、投递通道层）的 owner/session/device、Run/父 Run、取消、deadline 与 postcommit 来源；perception/commute/safety/devices/integrations/home_assistant/memory 经核实不经 Run 漏斗。底座语义（completion/operation/delivery/budget 四漏斗的 owner 来源、独立/子 Run、deadline、取消传导、恢复语义）一并落档 [00 §160](./00-产品与架构.md#160-b-04-剩余入口任务关联逐入口清单盘点2026-12-08)。**登记缺口 13 项**——D 级 4：①任务提醒空 run_id 旧路径直投绕过 Run（tasks/scheduler.py:141,176-206，无 deadline/取消/回执）；②deleg.* 独立 Run 与来源聊天 Run 无 DB 血缘（budget.py:658-667 不传 origins）且 runs API 取消不撤回委派 Job（cancel_turn_delegations 仅挂回合取消链）；③workflow.distill/plan.completed.report 不在 Job 取消级联（runs/store.py:234 只匹配 deleg.% 或 job.id==run_id）；④brief/review request_key 无代际，过期恢复卡死当日重投（delivery.py:122-128,397）。决策先行 2：委派血缘模型、系统探针身份（§26 既定 owners[0] 但误伤面需决策）。登记/语义现状 7：focus 内存锁、屏幕 Run 无观察血缘、感知循环取消当失败冷却、propose 进程内旁路、TaskRunRecord 无 device/session 列、unknown 扣占无告警、子 Run deadline 宽于父。**验证**：三路并行代码取证+关键行人工抽查（tasks/scheduler.py:141/176-206、runs/store.py:234、operation.py:298-308、budget.py:658-667）；无代码改动，架构门禁与全量不适用（盘点批次）。**限制**：行号以 2026-12-08 源码为准；行为面未跑验证；缺口按证据分级、修复归批次 2。业务提交哈希：无（盘点批次，docs-only）。
 - [x] 2026-12-08 `A-03：模型 tokenizer 校准——预算误差统计与真实对照`：**计数方法核对**——窗口拟合双估算器：配置指纹工件（端点 spec+ARIA_TOKENIZER_DIR）用 native_json_estimate_v1（本地 tokenizers 工件 SHA-256 指纹校验、禁截断/填充，计数×safety_multiplier，另加每消息 16/每工具 64 结构开销）；无 spec 用 utf8_bytes_v1（UTF-8 字节长度保守启发式）；预算=上下文上限−（输出预留+推理开销+协议余量）−工具开销。**fallback 语义核对**——spec 缺失→字节估算器生效（当前生产部署即此状态）；工件目录未配/缺失/指纹不符→ContextTokenizerUnavailable 作为该端点失败转下一端点；全败聚合报 context_tokenizer_unavailable；不静默回退。**统计核心交付**——app/harness/calibration.py 新增 BudgetSample/budget_error_report（实际/预留比值与绝对误差最近秩分位数、溢出计数/溢出率；空样本 budget_samples_empty、reserved≤0 校验拒绝；只报计数与比值不含正文）；只读脚本 scripts/tokenizer_budget_error_report.py 从 model_reservation（state='settled' 且 actual_tokens 非空）按端点汇出统计与首末日期，连接错误只报异常类型不落凭据，空样本退出码 1；3 项统计测试。**真实对照（生产部署库，字节估算生效窗口）**——glm-5.3 n=81（2026-10-08→11-16）：溢出 0，ratio p50=0.1259/p90=0.1584/p95=0.1643/max=0.2064，abs_error p50=3438/p95=4023；sensenova_deepseek-v4-flash n=1（2026-11-14）：ratio=0.2158、abs_error=1861。实际用量约为预留的 12.6%~21.6%，零预算溢出（安全性成立），代价为窗口裁剪偏早。计数方法/fallback/适用范围与限制落 [00 §159](./00-产品与架构.md#159-a-03-模型-tokenizer-校准计数方法fallback-与预算误差对照2026-12-08)。**验证**：架构门禁零豁免；统计测试 3 项+harness 57 项全绿；ruff/format/mypy（3 文件）全绿；全量 `-n 4` 失败集 29 项与 2026-12-01 冻结基线逐一一致、零 ERROR 零新增。**限制**：reserved 含输出+推理+协议预留非纯输入口径；样本 81/1 集中于 2026-10~11；行内未记录 estimator 版本（字节生效系 ARIA_TOKENIZER_DIR 未设推断）；未跑 PG 集成。业务提交哈希 `6282692`（已回填）。
