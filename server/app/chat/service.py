@@ -53,6 +53,7 @@ from app.runs.chat_parent import require_chat_parent
 from app.runs.completion import recover_expired_model_runs
 from app.runs.delivery import recover_expired_deliveries
 from app.runs.model_accounting import DisabledModelAccounting
+from app.runs.operation import recover_expired_operations
 from app.runs.parent_budget import ParentBudgetScope
 from app.runs.resources import recover_tool_reservations
 from app.runs.speech_delivery import recover_expired_speech_deliveries
@@ -980,6 +981,7 @@ class ChatService:
         await recover_expired_speech_deliveries(self._database)
         await recover_expired_model_runs(self._database)
         await recover_expired_deliveries(self._database)
+        await recover_expired_operations(self._database)
         await recover_stale_reservations(self._database)
 
     def start_postcommit_worker(self) -> None:

@@ -80,6 +80,49 @@ async def test_recovery_cancels_run_without_manufacturing_reply(tmp_path: Path) 
         await database.close()
 
 
+async def test_startup_recovery_expires_interrupted_operation_runs(tmp_path: Path) -> None:
+    # 崩溃遗留的过期 operation Run（criterion=provider_response_returned）由启动恢复收口：
+    # 与 model/delivery/speech/tool 漏斗同获启动扫，不再只依赖下一次 operate_with_run 惰性触发。
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.db import TaskRunRecord
+
+    service, database, _ = await _summary_service(tmp_path)
+    try:
+        user = await create_user(database)
+        now = datetime.now(UTC)
+        expired_id = uuid7()
+        async with database.sessions.begin() as session:
+            session.add(
+                TaskRunRecord(
+                    id=expired_id,
+                    user_id=user.id,
+                    status="running",
+                    privacy_level="L1",
+                    contract={
+                        "entry": "capability.vision.analyze",
+                        "criterion": "provider_response_returned",
+                        "required_work": [],
+                        "operation_state": "started",
+                    },
+                    deadline=now - timedelta(seconds=1),
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        await service.recover_incomplete_turns()
+        async with database.sessions() as session:
+            row = await session.scalar(select(TaskRunRecord).where(TaskRunRecord.id == expired_id))
+            assert row is not None
+            assert row.status == "failed"
+            assert row.contract["operation_state"] == "unknown"
+    finally:
+        await service.drain_background_work()
+        await database.close()
+
+
 @pytest.mark.parametrize("deleted", [False, True])
 async def test_postcommit_survives_restart_and_deleted_source_stops_derivation(
     tmp_path: Path,
