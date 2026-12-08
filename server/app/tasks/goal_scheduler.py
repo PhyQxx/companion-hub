@@ -16,18 +16,13 @@ from typing import Protocol
 from uuid import UUID
 
 from app.cognition import ClaimedGoalReminder
+from app.cognition.goal_delivery import GoalDeliverySource, goal_delivery_text
 from app.cognition.ports import GoalReminderClaimPort
 from app.config.models import RunBudgetConfig
-from app.db import AppUserRecord, CognitiveGoalRecord, Database
+from app.db import AppUserRecord, Database
 from app.harness.budget import BudgetDenied
 from app.ids import uuid7
-from app.runs.delivery import (
-    GoalDeliveryClaim,
-    deliver_once,
-    goal_delivery_text,
-    recover_expired_deliveries,
-)
-from app.runs.delivery_sources import SqlDeliverySourceRepository
+from app.runs.delivery import GoalDeliveryClaim, deliver_once, recover_expired_deliveries
 
 logger = logging.getLogger("app.cognition.goals")
 
@@ -150,9 +145,7 @@ class GoalReminderScheduler:
             try:
                 admitted = await deliver_once(
                     self._database,
-                    source_repository=SqlDeliverySourceRepository(
-                        CognitiveGoalRecord, item.goal.id, item.user_id, claim
-                    ),
+                    source_repository=GoalDeliverySource(item.goal.id, item.user_id, claim),
                     source_id=item.goal.id,
                     user_id=item.user_id,
                     text=text,

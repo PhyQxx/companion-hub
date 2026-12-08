@@ -16,11 +16,10 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from app.config.models import RunBudgetConfig
-from app.db import TaskItemRecord
 from app.harness.budget import BudgetDenied
-from app.runs.delivery import deliver_once, recover_expired_deliveries, task_delivery_text
-from app.runs.delivery_sources import SqlDeliverySourceRepository
+from app.runs.delivery import deliver_once, recover_expired_deliveries
 from app.schemas.common import PrivacyLevel
+from app.tasks.delivery_sources import TaskItemDeliverySource, task_delivery_text
 
 from .models import ClaimedTask
 from .store import TaskStore
@@ -157,9 +156,7 @@ class TaskScheduler:
             try:
                 await deliver_once(
                     self._store.database,
-                    source_repository=SqlDeliverySourceRepository(
-                        TaskItemRecord, task.id, task.user_id
-                    ),
+                    source_repository=TaskItemDeliverySource(task.id, task.user_id),
                     source_id=task.id,
                     run_id=task.run_id,
                     user_id=task.user_id,

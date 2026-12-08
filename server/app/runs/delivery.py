@@ -29,16 +29,6 @@ from app.schemas.delivery_run import DeliveryRunOutcome
 from .budget import RunModelBudget, utc
 from .delivery_contracts import DeliverySourceRepository
 from .delivery_contracts import GoalDeliveryClaim as GoalDeliveryClaim
-from .delivery_sources import (
-    SourceTable as SourceTable,
-)
-from .delivery_sources import SqlDeliverySourceRepository
-from .delivery_sources import (
-    goal_delivery_text as goal_delivery_text,
-)
-from .delivery_sources import (
-    task_delivery_text as task_delivery_text,
-)
 from .store import append_run_event, transition_run
 
 _CHANNELS: TypeAdapter[list[str]] = TypeAdapter(Annotated[list[TokenName], Field(max_length=16)])
@@ -91,7 +81,6 @@ def outcome(row: TaskRunRecord | None) -> DeliveryRunOutcome | None:
 async def deliver_once(
     database: Database,
     *,
-    table: SourceTable | None = None,
     source_id: UUID,
     user_id: UUID,
     text: str,
@@ -100,15 +89,10 @@ async def deliver_once(
     dispatch: Callable[[], Awaitable[list[str] | None]],
     run_id: UUID | None = None,
     unavailable_reason: str | None = None,
-    goal_claim: GoalDeliveryClaim | None = None,
-    source_repository: DeliverySourceRepository | None = None,
+    source_repository: DeliverySourceRepository,
 ) -> bool:
     """Return False when another attempt owns this source; never resend unknown work."""
     identifier = run_id or source_id
-    if source_repository is None:
-        if table is None:
-            raise BudgetDenied("delivery_source_invalid")
-        source_repository = SqlDeliverySourceRepository(table, source_id, user_id, goal_claim)
     repository = source_repository
     if repository.source_id != source_id or repository.user_id != user_id:
         raise BudgetDenied("delivery_source_owner_invalid")

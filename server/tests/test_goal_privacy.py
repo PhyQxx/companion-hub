@@ -26,6 +26,7 @@ from app.ids import uuid7
 from app.runs.delivery import deliver_once
 from app.schemas.common import PrivacyLevel
 from app.tasks.brief import DailyBriefService
+from app.tasks.delivery_sources import BriefDeliverySource
 from app.tasks.goal_scheduler import GoalReminderScheduler
 from app.tasks.review import DailyReviewService
 from app.tasks.store import TaskStore
@@ -277,7 +278,7 @@ async def test_old_pending_brief_with_private_goal_is_not_dispatched(database: D
     with pytest.raises(BudgetDenied, match="delivery_source_private_or_deleted"):
         await deliver_once(
             database,
-            table=DailyBriefRecord,
+            source_repository=BriefDeliverySource(source, owner),
             source_id=source,
             user_id=owner,
             text="private synthetic goal",
@@ -319,7 +320,7 @@ async def test_public_goal_privacy_change_stops_inflight_brief(database: Databas
     firing = asyncio.create_task(
         deliver_once(
             database,
-            table=DailyBriefRecord,
+            source_repository=BriefDeliverySource(source, owner),
             source_id=source,
             user_id=owner,
             text="fixture body",

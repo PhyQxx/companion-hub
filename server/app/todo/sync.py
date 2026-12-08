@@ -27,17 +27,14 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
-
 from app.context.owners import default_owner_id
-from app.db import Database, TaskItemRecord
-from app.ids import uuid7
+from app.db import Database
+from app.tasks.ports import TaskItemMirrorPort, TaskMirrorView, task_item_mirror_port
 
 from .pnkx_client import PnkxTodo, PnkxTodoClient
 
 logger = logging.getLogger("app.todo.sync")
 
-SOURCE_PNKX = "pnkx"
 ARIA_CLIENT_PREFIX = "aria:"
 # 推送段的网络往返并发上限：字段/完成/新建推送互相独立，但pnkx侧有限流
 PUSH_CONCURRENCY = 5
@@ -68,10 +65,12 @@ class TodoSyncService:
         client: PnkxTodoClient,
         *,
         clock: Callable[[], datetime] | None = None,
+        mirror_store: TaskItemMirrorPort | None = None,
     ) -> None:
         self._database = database
         self._client = client
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._mirror = mirror_store or task_item_mirror_port(database)
 
     async def default_user_id(self) -> UUID | None:
         """pnkx 待办镜像为业主级集成；多用户下归属业主账户。"""
@@ -92,7 +91,7 @@ class TodoSyncService:
         stats.pulled = len(all_remote)
         remote_items = [item for item in all_remote if not item.is_subtask]
 
-        local_by_ref = await self._local_tasks(user_id)
+        local_by_ref = await self._mirror.list_pnkx_mirrors(user_id)
         remote_by_ref = {_ref(item.external_id): item for item in remote_items}
         remote_by_client_uuid = {
             item.client_uuid: item for item in remote_items if item.client_uuid
@@ -136,7 +135,7 @@ class TodoSyncService:
                 stats.mirrors_updated += 1
         for ref, local in local_by_ref.items():
             if ref not in remote_by_ref and local.status == "active":
-                await self._cancel_mirror(local.id)
+                await self._mirror.cancel_mirror(local.id, now=self._clock())
                 stats.mirrors_cancelled += 1
 
         # 2. 推完成（本地 done、远端未完成）
@@ -153,14 +152,14 @@ class TodoSyncService:
         # 3. 推新建（本地手建、无 source_ref），崩溃后按 clientUuid 认领
         new_pushes = [
             limited(self._push_new(local, remote_by_client_uuid, stats))
-            for local in await self._local_manual_tasks(user_id)
+            for local in await self._mirror.list_manual_tasks(user_id)
         ]
         if new_pushes:
             await asyncio.gather(*new_pushes)
         return stats
 
     async def _push_fields(
-        self, ref: str, pending_local: TaskItemRecord, remote: PnkxTodo, stats: SyncStats
+        self, ref: str, pending_local: TaskMirrorView, remote: PnkxTodo, stats: SyncStats
     ) -> None:
         defer_at = _utc(pending_local.next_fire_at)
         pending_priority = pending_local.pending_priority
@@ -175,14 +174,14 @@ class TodoSyncService:
             logger.warning("todo field push failed for %s: %s", ref, error)
             return
         if defer_at is not None:
-            await self._clear_mirror_defer(pending_local.id)
+            await self._mirror.clear_defer(pending_local.id, now=self._clock())
             stats.defers_pushed += 1
         if pending_priority is not None:
-            await self._clear_pending_priority(pending_local.id)
+            await self._mirror.clear_pending_priority(pending_local.id, now=self._clock())
             stats.priorities_pushed += 1
 
     async def _push_completion(
-        self, ref: str, done_local: TaskItemRecord, remote_done: PnkxTodo, stats: SyncStats
+        self, ref: str, done_local: TaskMirrorView, remote_done: PnkxTodo, stats: SyncStats
     ) -> None:
         try:
             await self._client.update(
@@ -197,14 +196,19 @@ class TodoSyncService:
 
     async def _push_new(
         self,
-        local: TaskItemRecord,
+        local: TaskMirrorView,
         remote_by_client_uuid: dict[str, PnkxTodo],
         stats: SyncStats,
     ) -> None:
         client_uuid = f"{ARIA_CLIENT_PREFIX}{local.id}"
         existing = remote_by_client_uuid.get(client_uuid)
         if existing is not None:
-            await self._backfill_source_ref(local.id, existing)
+            await self._mirror.backfill_source_ref(
+                local.id,
+                source_ref=_ref(existing.external_id),
+                external_updated_at=existing.updated_at,
+                now=self._clock(),
+            )
             stats.adopted_after_crash += 1
             return
         try:
@@ -218,140 +222,41 @@ class TodoSyncService:
             stats.errors.append(f"push_new_failed:{local.id}")
             logger.warning("todo new push failed for %s: %s", local.id, error)
             return
-        await self._backfill_source_ref(local.id, None, external_id=external_id)
+        moment = self._clock()
+        await self._mirror.backfill_source_ref(
+            local.id,
+            source_ref=_ref(external_id),
+            external_updated_at=moment,
+            now=moment,
+        )
         stats.new_pushed += 1
 
-    async def _local_tasks(self, user_id: UUID) -> dict[str, TaskItemRecord]:
-        async with self._database.sessions() as session:
-            records = (
-                await session.scalars(
-                    select(TaskItemRecord)
-                    .where(
-                        TaskItemRecord.user_id == user_id,
-                        TaskItemRecord.source == SOURCE_PNKX,
-                        TaskItemRecord.source_ref.is_not(None),
-                    )
-                    .limit(2000)
-                )
-            ).all()
-        return {record.source_ref: record for record in records if record.source_ref}
-
-    async def _local_manual_tasks(self, user_id: UUID) -> list[TaskItemRecord]:
-        """待推送的新建任务：用户手建、无外部关联、未完成。"""
-        async with self._database.sessions() as session:
-            records = (
-                await session.scalars(
-                    select(TaskItemRecord)
-                    .where(
-                        TaskItemRecord.user_id == user_id,
-                        TaskItemRecord.source == "manual",
-                        TaskItemRecord.kind == "task",
-                        TaskItemRecord.status == "active",
-                    )
-                    .order_by(TaskItemRecord.created_at)
-                    .limit(100)
-                )
-            ).all()
-        return list(records)
-
     async def _create_mirror(self, user_id: UUID, item: PnkxTodo) -> None:
-        now = self._clock()
-        async with self._database.sessions.begin() as session:
-            session.add(
-                TaskItemRecord(
-                    id=uuid7(),
-                    user_id=user_id,
-                    kind="task",
-                    title=item.content[:320] or "(无内容)",
-                    status="done" if item.status else "active",
-                    trigger_type="time",
-                    trigger_config={"type": "time", "at": None, "repeat_kind": "once"},
-                    # 镜像永不触发本地提醒：next_fire_at 恒为 NULL
-                    next_fire_at=None,
-                    source_ref=_ref(item.external_id),
-                    external_updated_at=_utc(item.updated_at),
-                    priority=item.priority,
-                    group_label=item.label[:64] if item.label else None,
-                    privacy_level="L1",
-                    source=SOURCE_PNKX,
-                    completed_at=now if item.status else None,
-                    created_at=now,
-                    updated_at=now,
-                )
-            )
+        moment = self._clock()
+        await self._mirror.create_mirror(
+            user_id,
+            source_ref=_ref(item.external_id),
+            title=item.content[:320] or "(无内容)",
+            status="done" if item.status else "active",
+            priority=item.priority,
+            group_label=item.label[:64] if item.label else None,
+            external_updated_at=_utc(item.updated_at),
+            completed_at=moment if item.status else None,
+            now=moment,
+        )
 
-    async def _update_mirror(self, local: TaskItemRecord, item: PnkxTodo) -> None:
-        now = self._clock()
-        async with self._database.sessions.begin() as session:
-            await session.execute(
-                update(TaskItemRecord)
-                .where(TaskItemRecord.id == local.id)
-                .values(
-                    title=item.content[:320] or local.title,
-                    status="done" if item.status else local.status,
-                    external_updated_at=_utc(item.updated_at),
-                    priority=item.priority,
-                    group_label=item.label[:64] if item.label else None,
-                    completed_at=local.completed_at or (now if item.status else None),
-                    updated_at=now,
-                )
-            )
-
-    async def _cancel_mirror(self, task_id: UUID) -> None:
-        now = self._clock()
-        async with self._database.sessions.begin() as session:
-            await session.execute(
-                update(TaskItemRecord)
-                .where(TaskItemRecord.id == task_id, TaskItemRecord.status == "active")
-                .values(status="cancelled", cancelled_at=now, updated_at=now)
-            )
-
-    async def _clear_mirror_defer(self, task_id: UUID) -> None:
-        """延期指令已推到 pnkx：清掉标记，保持镜像永不本地触发的约束。"""
-        async with self._database.sessions.begin() as session:
-            await session.execute(
-                update(TaskItemRecord)
-                .where(TaskItemRecord.id == task_id)
-                .values(next_fire_at=None, updated_at=self._clock())
-            )
-
-    async def _clear_pending_priority(self, task_id: UUID) -> None:
-        """优先级指令已推到 pnkx：清掉标记，同时把镜像列对齐为已推值。"""
-        async with self._database.sessions.begin() as session:
-            pending = await session.scalar(
-                select(TaskItemRecord.pending_priority).where(TaskItemRecord.id == task_id)
-            )
-            await session.execute(
-                update(TaskItemRecord)
-                .where(TaskItemRecord.id == task_id)
-                .values(
-                    pending_priority=None,
-                    priority=pending if pending is not None else TaskItemRecord.priority,
-                    updated_at=self._clock(),
-                )
-            )
-
-    async def _backfill_source_ref(
-        self,
-        task_id: UUID,
-        adopted: PnkxTodo | None,
-        *,
-        external_id: str | None = None,
-    ) -> None:
-        now = self._clock()
-        resolved = adopted.external_id if adopted is not None else external_id
-        assert resolved is not None
-        async with self._database.sessions.begin() as session:
-            await session.execute(
-                update(TaskItemRecord)
-                .where(TaskItemRecord.id == task_id)
-                .values(
-                    source=SOURCE_PNKX,
-                    source_ref=_ref(resolved),
-                    external_updated_at=adopted.updated_at if adopted is not None else now,
-                    updated_at=now,
-                )
-            )
+    async def _update_mirror(self, local: TaskMirrorView, item: PnkxTodo) -> None:
+        moment = self._clock()
+        await self._mirror.update_mirror(
+            local.id,
+            title=item.content[:320] or local.title,
+            status="done" if item.status else local.status,
+            priority=item.priority,
+            group_label=item.label[:64] if item.label else None,
+            external_updated_at=_utc(item.updated_at),
+            completed_at=local.completed_at or (moment if item.status else None),
+            now=moment,
+        )
 
 
 def _utc(value: datetime | None) -> datetime | None:

@@ -14,8 +14,8 @@ from test_resource_budget import (
 )
 from test_run_budget import test_parallel_admission_cannot_overspend as check_models
 
-from app.db import DailyBriefRecord, DailyReviewRecord, Database
-from app.runs.delivery import SourceTable
+from app.db import Database
+from app.tasks.delivery_sources import BriefDeliverySource, ReviewDeliverySource
 
 database = delivery_database
 
@@ -40,12 +40,12 @@ async def explicit_transactions(database: Database) -> AsyncIterator[None]:
         event.remove(database.engine.sync_engine, "connect", connected)
 
 
-@pytest.mark.parametrize("table", [DailyBriefRecord, DailyReviewRecord])
+@pytest.mark.parametrize("source_class", [BriefDeliverySource, ReviewDeliverySource])
 async def test_first_write_fences_delivery_before_owner_read(
-    database: Database, table: SourceTable
+    database: Database, source_class: type[BriefDeliverySource] | type[ReviewDeliverySource]
 ) -> None:
     async with explicit_transactions(database):
-        await check_concurrent(database, table)
+        await check_concurrent(database, source_class)
 
 
 async def test_parallel_tools_do_not_upgrade_owner_reads(database: Database) -> None:

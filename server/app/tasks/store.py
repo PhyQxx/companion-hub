@@ -31,6 +31,7 @@ from .models import (
     compute_next_fire,
     validate_trigger,
 )
+from .ports import TaskMirrorView
 
 
 def _aware(value: datetime) -> datetime:
@@ -780,3 +781,176 @@ class TaskStore:
         if record is None or record.user_id != user_id:
             raise LookupError("任务不存在")
         return record
+
+
+def _mirror_view(record: TaskItemRecord) -> TaskMirrorView:
+    return TaskMirrorView(
+        id=record.id,
+        source_ref=record.source_ref or "",
+        status=record.status,
+        title=record.title,
+        priority=record.priority,
+        group_label=record.group_label,
+        next_fire_at=record.next_fire_at,
+        pending_priority=record.pending_priority,
+        external_updated_at=record.external_updated_at,
+        completed_at=record.completed_at,
+    )
+
+
+class TaskItemMirrorStore:
+    """pnkx 镜像行的本域写入口（todo 域经 TaskItemMirrorPort 消费）。
+
+    镜像行约束在此落地：kind=task、trigger_type=time、next_fire_at 恒为 NULL
+    （pnkx 自带 Quartz 提醒，本地调度器永不认领镜像）、privacy_level=L1、
+    source=pnkx。消费方只传内容字段，行形态由本类负责。
+    """
+
+    def __init__(self, database: Database) -> None:
+        self._database = database
+
+    async def list_pnkx_mirrors(self, user_id: UUID) -> dict[str, TaskMirrorView]:
+        async with self._database.sessions() as session:
+            records = (
+                await session.scalars(
+                    select(TaskItemRecord)
+                    .where(
+                        TaskItemRecord.user_id == user_id,
+                        TaskItemRecord.source == "pnkx",
+                        TaskItemRecord.source_ref.is_not(None),
+                    )
+                    .limit(2000)
+                )
+            ).all()
+        return {record.source_ref: _mirror_view(record) for record in records if record.source_ref}
+
+    async def list_manual_tasks(self, user_id: UUID) -> list[TaskMirrorView]:
+        async with self._database.sessions() as session:
+            records = (
+                await session.scalars(
+                    select(TaskItemRecord)
+                    .where(
+                        TaskItemRecord.user_id == user_id,
+                        TaskItemRecord.source == "manual",
+                        TaskItemRecord.kind == "task",
+                        TaskItemRecord.status == "active",
+                    )
+                    .order_by(TaskItemRecord.created_at)
+                    .limit(100)
+                )
+            ).all()
+        return [_mirror_view(record) for record in records]
+
+    async def create_mirror(
+        self,
+        user_id: UUID,
+        *,
+        source_ref: str,
+        title: str,
+        status: str,
+        priority: int | None,
+        group_label: str | None,
+        external_updated_at: datetime | None,
+        completed_at: datetime | None,
+        now: datetime,
+    ) -> None:
+        async with self._database.sessions.begin() as session:
+            session.add(
+                TaskItemRecord(
+                    id=uuid7(),
+                    user_id=user_id,
+                    kind="task",
+                    title=title,
+                    status=status,
+                    trigger_type="time",
+                    trigger_config={"type": "time", "at": None, "repeat_kind": "once"},
+                    next_fire_at=None,
+                    source_ref=source_ref,
+                    external_updated_at=external_updated_at,
+                    priority=priority,
+                    group_label=group_label,
+                    privacy_level="L1",
+                    source="pnkx",
+                    completed_at=completed_at,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+
+    async def update_mirror(
+        self,
+        task_id: UUID,
+        *,
+        title: str,
+        status: str,
+        priority: int | None,
+        group_label: str | None,
+        external_updated_at: datetime | None,
+        completed_at: datetime | None,
+        now: datetime,
+    ) -> None:
+        async with self._database.sessions.begin() as session:
+            await session.execute(
+                update(TaskItemRecord)
+                .where(TaskItemRecord.id == task_id)
+                .values(
+                    title=title,
+                    status=status,
+                    external_updated_at=external_updated_at,
+                    priority=priority,
+                    group_label=group_label,
+                    completed_at=completed_at,
+                    updated_at=now,
+                )
+            )
+
+    async def cancel_mirror(self, task_id: UUID, *, now: datetime) -> None:
+        async with self._database.sessions.begin() as session:
+            await session.execute(
+                update(TaskItemRecord)
+                .where(TaskItemRecord.id == task_id, TaskItemRecord.status == "active")
+                .values(status="cancelled", cancelled_at=now, updated_at=now)
+            )
+
+    async def clear_defer(self, task_id: UUID, *, now: datetime) -> None:
+        async with self._database.sessions.begin() as session:
+            await session.execute(
+                update(TaskItemRecord)
+                .where(TaskItemRecord.id == task_id)
+                .values(next_fire_at=None, updated_at=now)
+            )
+
+    async def clear_pending_priority(self, task_id: UUID, *, now: datetime) -> None:
+        async with self._database.sessions.begin() as session:
+            pending = await session.scalar(
+                select(TaskItemRecord.pending_priority).where(TaskItemRecord.id == task_id)
+            )
+            await session.execute(
+                update(TaskItemRecord)
+                .where(TaskItemRecord.id == task_id)
+                .values(
+                    pending_priority=None,
+                    priority=pending if pending is not None else TaskItemRecord.priority,
+                    updated_at=now,
+                )
+            )
+
+    async def backfill_source_ref(
+        self,
+        task_id: UUID,
+        *,
+        source_ref: str,
+        external_updated_at: datetime | None,
+        now: datetime,
+    ) -> None:
+        async with self._database.sessions.begin() as session:
+            await session.execute(
+                update(TaskItemRecord)
+                .where(TaskItemRecord.id == task_id)
+                .values(
+                    source="pnkx",
+                    source_ref=source_ref,
+                    external_updated_at=external_updated_at,
+                    updated_at=now,
+                )
+            )

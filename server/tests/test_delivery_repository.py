@@ -5,16 +5,13 @@ from sqlalchemy import select
 from test_goal_delivery_runs import database as goal_database
 from test_goal_delivery_runs import seed
 
+from app.cognition.goal_delivery import GoalDeliverySource, goal_delivery_text
 from app.config.models import RunBudgetConfig
 from app.db import CognitiveGoalRecord, Database, TaskRunRecord
 from app.harness.budget import BudgetDenied
 from app.ids import uuid7
 from app.runs.delivery import deliver_once, outcome
 from app.runs.delivery_contracts import GoalDeliveryClaim
-from app.runs.delivery_sources import (
-    SqlDeliverySourceRepository,
-    goal_delivery_text,
-)
 
 database = goal_database
 
@@ -28,7 +25,7 @@ async def test_repository_identity_is_fenced_before_run_creation(
     item = (await store.claim_due_goal_reminders())[0]
     assert item.claimed_at
     claim = GoalDeliveryClaim(item.phase, item.claimed_at, "Asia/Shanghai")
-    repository = SqlDeliverySourceRepository(CognitiveGoalRecord, identifier, owner, claim)
+    repository = GoalDeliverySource(identifier, owner, claim)
 
     async def forbidden() -> list[str]:
         raise AssertionError("a mismatched repository must not dispatch")
@@ -56,7 +53,7 @@ async def test_repository_revocation_after_channel_return_is_conservative(
     item = (await store.claim_due_goal_reminders(now=datetime.now(UTC)))[0]
     assert item.claimed_at
     claim = GoalDeliveryClaim(item.phase, item.claimed_at, "Asia/Shanghai")
-    repository = SqlDeliverySourceRepository(CognitiveGoalRecord, identifier, owner, claim)
+    repository = GoalDeliverySource(identifier, owner, claim)
     calls = 0
 
     async def dispatch() -> list[str]:

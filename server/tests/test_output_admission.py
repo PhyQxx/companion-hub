@@ -325,6 +325,7 @@ async def test_channel_mismatch_leaves_bounded_delivery_unknown_and_unreplayable
     from app.db import DailyBriefRecord, TaskRunRecord
     from app.harness.budget import BudgetDenied
     from app.runs.delivery import deliver_once, outcome
+    from app.tasks.delivery_sources import BriefDeliverySource
 
     output, _, _, _, _, database = await service(config())
     try:
@@ -346,7 +347,7 @@ async def test_channel_mismatch_leaves_bounded_delivery_unknown_and_unreplayable
         async def attempt() -> bool:
             return await deliver_once(
                 database,
-                table=DailyBriefRecord,
+                source_repository=BriefDeliverySource(source, owner),
                 source_id=source,
                 user_id=owner,
                 text="private synthetic body",

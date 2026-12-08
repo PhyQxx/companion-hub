@@ -24,8 +24,9 @@ from app.db import (
 from app.harness.budget import BudgetDenied, budget_scope
 from app.ids import uuid7
 from app.runs.budget import RunModelBudget
-from app.runs.delivery import SourceTable, deliver_once, outcome, recover_expired_deliveries
+from app.runs.delivery import deliver_once, outcome, recover_expired_deliveries
 from app.runs.store import RunStore
+from app.tasks.delivery_sources import BriefDeliverySource, ReviewDeliverySource
 
 
 @pytest.fixture
@@ -39,7 +40,9 @@ async def database(tmp_path: Path) -> AsyncIterator[Database]:
         await value.close()
 
 
-async def seed(database: Database, table: SourceTable) -> tuple[UUID, UUID]:
+async def seed(
+    database: Database, table: type[DailyBriefRecord] | type[DailyReviewRecord]
+) -> tuple[UUID, UUID]:
     owner, source = uuid7(), uuid7()
     async with database.sessions.begin() as session:
         session.add(AppUserRecord(id=owner, display_name="Fixture", status="active"))
@@ -68,11 +71,11 @@ async def seed(database: Database, table: SourceTable) -> tuple[UUID, UUID]:
     return owner, source
 
 
-@pytest.mark.parametrize("table", [DailyBriefRecord, DailyReviewRecord])
+@pytest.mark.parametrize("source_class", [BriefDeliverySource, ReviewDeliverySource])
 async def test_concurrent_delivery_claims_before_transport(
-    database: Database, table: SourceTable
+    database: Database, source_class: type[BriefDeliverySource] | type[ReviewDeliverySource]
 ) -> None:
-    owner, source = await seed(database, table)
+    owner, source = await seed(database, source_class.table)
     calls = 0
 
     async def dispatch() -> list[str]:
@@ -84,7 +87,7 @@ async def test_concurrent_delivery_claims_before_transport(
     async def attempt() -> bool:
         return await deliver_once(
             database,
-            table=table,
+            source_repository=source_class(source, owner),
             source_id=source,
             user_id=owner,
             text="private synthetic body",
@@ -127,7 +130,7 @@ async def test_delivery_failure_never_resends(database: Database, mode: str, exp
     async def attempt() -> bool:
         return await deliver_once(
             database,
-            table=DailyBriefRecord,
+            source_repository=BriefDeliverySource(source, owner),
             source_id=source,
             user_id=owner,
             text="private synthetic body",
@@ -166,7 +169,7 @@ async def test_stop_cancels_inflight_delivery_and_holds_unknown(database: Databa
     task = asyncio.create_task(
         deliver_once(
             database,
-            table=DailyBriefRecord,
+            source_repository=BriefDeliverySource(source, owner),
             source_id=source,
             user_id=owner,
             text="private synthetic body",
@@ -213,7 +216,7 @@ async def test_parent_budget_reuse_and_recovery_no_replay(database: Database) ->
     with budget_scope(RunModelBudget(database, run_id=parent, user_id=owner, config=config)):
         assert await deliver_once(
             database,
-            table=DailyBriefRecord,
+            source_repository=BriefDeliverySource(source, owner),
             source_id=source,
             user_id=owner,
             text="private synthetic body",
@@ -252,7 +255,7 @@ async def test_changed_source_blocks_transport_even_with_budget_disabled(
     with pytest.raises(BudgetDenied, match="delivery_source_changed"):
         await deliver_once(
             database,
-            table=DailyBriefRecord,
+            source_repository=BriefDeliverySource(source, owner),
             source_id=source,
             user_id=owner,
             text="stale body",
@@ -300,7 +303,7 @@ async def test_deleted_parent_still_stops_child_when_foreign_key_is_null(
         firing = asyncio.create_task(
             deliver_once(
                 database,
-                table=DailyBriefRecord,
+                source_repository=BriefDeliverySource(source, owner),
                 source_id=source,
                 user_id=owner,
                 text="private synthetic body",

@@ -27,8 +27,8 @@ from app.contacts.store import ContactStore
 from app.db import AppUserRecord, DailyBriefRecord, Database, TaskRunRecord
 from app.ids import uuid7
 from app.runs.delivery import deliver_once, outcome
-from app.runs.delivery_sources import SqlDeliverySourceRepository
 from app.schemas.common import PrivacyLevel
+from app.tasks.delivery_sources import BriefDeliverySource
 from app.tasks.store import TaskStore
 
 from .brief_core import MAX_CONTACT_DATE_FACTS as MAX_CONTACT_DATE_FACTS
@@ -217,7 +217,7 @@ class DailyBriefService(DailyBriefCollector):
 
         await deliver_once(
             self._database,
-            source_repository=SqlDeliverySourceRepository(DailyBriefRecord, brief.id, user_id),
+            source_repository=BriefDeliverySource(brief.id, user_id),
             source_id=brief.id,
             user_id=user_id,
             text=brief.text,

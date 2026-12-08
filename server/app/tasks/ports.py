@@ -10,6 +10,7 @@ docs/TASKS.md 下一批计划第 2 项）。**登记例外**：端口签名携�
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -48,3 +49,73 @@ def task_cancellation_port(database: Database) -> TaskCancellationPort:
     from app.tasks.store import TaskStore
 
     return TaskStore(database)
+
+
+@dataclass(frozen=True, slots=True)
+class TaskMirrorView:
+    """pnkx 镜像行的只读投影（跨域 DTO，不携带 ORM 行）。"""
+
+    id: UUID
+    source_ref: str
+    status: str
+    title: str
+    priority: int | None
+    group_label: str | None
+    next_fire_at: datetime | None
+    pending_priority: int | None
+    external_updated_at: datetime | None
+    completed_at: datetime | None
+
+
+class TaskItemMirrorPort(Protocol):
+    """pnkx 镜像行的本域读写契约（todo 同步引擎消费）。
+
+    镜像行约束（kind=task、trigger_type=time、next_fire_at 恒为 NULL、
+    privacy_level=L1、source=pnkx）由实现方落地，消费方只传内容字段。
+    """
+
+    async def list_pnkx_mirrors(self, user_id: UUID) -> dict[str, TaskMirrorView]: ...
+    async def list_manual_tasks(self, user_id: UUID) -> list[TaskMirrorView]: ...
+    async def create_mirror(
+        self,
+        user_id: UUID,
+        *,
+        source_ref: str,
+        title: str,
+        status: str,
+        priority: int | None,
+        group_label: str | None,
+        external_updated_at: datetime | None,
+        completed_at: datetime | None,
+        now: datetime,
+    ) -> None: ...
+    async def update_mirror(
+        self,
+        task_id: UUID,
+        *,
+        title: str,
+        status: str,
+        priority: int | None,
+        group_label: str | None,
+        external_updated_at: datetime | None,
+        completed_at: datetime | None,
+        now: datetime,
+    ) -> None: ...
+    async def cancel_mirror(self, task_id: UUID, *, now: datetime) -> None: ...
+    async def clear_defer(self, task_id: UUID, *, now: datetime) -> None: ...
+    async def clear_pending_priority(self, task_id: UUID, *, now: datetime) -> None: ...
+    async def backfill_source_ref(
+        self,
+        task_id: UUID,
+        *,
+        source_ref: str,
+        external_updated_at: datetime | None,
+        now: datetime,
+    ) -> None: ...
+
+
+def task_item_mirror_port(database: Database) -> TaskItemMirrorPort:
+    """组合点：当前唯一实现为 TaskItemMirrorStore；延迟导入避免端口文件顶层携带存储依赖。"""
+    from app.tasks.store import TaskItemMirrorStore
+
+    return TaskItemMirrorStore(database)

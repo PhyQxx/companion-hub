@@ -18,8 +18,8 @@ from app.db import AppUserRecord, DailyBriefRecord, TaskRunEventRecord, TaskRunR
 from app.harness.budget import BudgetDenied, ToolPermit
 from app.runs import delivery
 from app.runs.delivery_contracts import DeliverySourceSnapshot
-from app.runs.delivery_sources import SqlDeliverySourceRepository
 from app.runs.resources import RunToolBudget
+from app.tasks.delivery_sources import BriefDeliverySource
 from scripts.benchmark_storage import FixtureStorage, open_storage
 
 
@@ -49,7 +49,7 @@ async def test_delivery_waiting_owner_deactivation_rejects_before_acceptance(
             with pytest.raises(BudgetDenied, match="budget_owner_invalid"):
                 await delivery.deliver_once(
                     storage.database,
-                    table=DailyBriefRecord,
+                    source_repository=BriefDeliverySource(source, owner),
                     source_id=source,
                     user_id=owner,
                     text="private synthetic body",
@@ -109,7 +109,7 @@ async def test_delivery_owner_fence_is_held_until_stage_commit(
                     update(AppUserRecord).where(AppUserRecord.id == owner).values(status="inactive")
                 )
 
-        class Repository(SqlDeliverySourceRepository):
+        class Repository(BriefDeliverySource):
             async def inspect(
                 self, session: AsyncSession, fingerprint: str, run_id: UUID
             ) -> DeliverySourceSnapshot:
@@ -129,7 +129,7 @@ async def test_delivery_owner_fence_is_held_until_stage_commit(
             with suppress(BudgetDenied):
                 await delivery.deliver_once(
                     storage.database,
-                    source_repository=Repository(DailyBriefRecord, source, owner),
+                    source_repository=Repository(source, owner),
                     source_id=source,
                     user_id=owner,
                     text="private synthetic body",
@@ -181,7 +181,7 @@ async def test_owner_deactivated_after_tool_admission_does_not_mark_dispatch_sta
         with pytest.raises(BudgetDenied, match="budget_owner_invalid"):
             await delivery.deliver_once(
                 storage.database,
-                table=DailyBriefRecord,
+                source_repository=BriefDeliverySource(source, owner),
                 source_id=source,
                 user_id=owner,
                 text="private synthetic body",
