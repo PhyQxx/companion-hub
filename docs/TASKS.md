@@ -1,6 +1,6 @@
 # Aria 当前任务
 
-> 最后更新：2026-12-08（D-01 批次 1 交付：非聊天入口预算面逐入口盘点落 00 §160 预算面盘点节（预算快照来源/漏斗×恢复矩阵/管理探针与后台入口补录/父血缘 trace 双格式登记），修复缺口 14——operations 漏斗补启动恢复，见「最近完成」首条；B-04 批次 4、批次 3、批次 2、批次 1 见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
+> 最后更新：2026-12-08（D-02 批次 1 交付：直接领域连接预算逐路径盘点——21 类出站面核对，已记账 8 类在位、缺口 5 项登记（Hermes/embeddings/技能连接未记账、原生客户端 fail-open 回退、自托管面声明），见「最近完成」首条；D-01 批次 1 交付：非聊天入口预算面盘点+缺口 14 修复（operations 漏斗补启动恢复），见次条；B-04 批次 4、批次 3、批次 2、批次 1 见第三条起。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
 > 详细设计入口：[00-产品与架构.md](./00-产品与架构.md)
 > **进度查看入口：[整体架构与 Harness 改造进度](./架构改造进度.md)**（模块状态、剩余工作包、验收缺口和下一批队列）
 
@@ -43,7 +43,7 @@
 3. **B-03 / SUMMARY-01 策略准备。**
    - [ ] 按 §156 G2/G3/G6/G9 形成台账 kind 与恢复语义、软取消行/safety 保留期限、候选审阅迁移的决策表；决策明确后再实现迁移及重放回归。
    - [ ] 先核对已有 G7 会话来源作废覆盖，补列其他来源删除、独立总结删除后禁止重生成、旧备份恢复的合同；实现前同步设计文档，避免重复实现已交付部分。
-4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`、批次 3 已修缺口 4 `a505ec4`（D 级缺口全部关闭）、批次 4 已修缺口 6/8/9+缺口 5 恢复闭单半钉住 `ee447ad`，剩余缺口 2/7 与 focus 内存锁 DB 行级替代待决策；D-01 批次 1 预算面盘点+缺口 14 修复已交付 `41db927`，剩余 D-02~05，见「最近完成」首条。）
+4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`、批次 3 已修缺口 4 `a505ec4`（D 级缺口全部关闭）、批次 4 已修缺口 6/8/9+缺口 5 恢复闭单半钉住 `ee447ad`，剩余缺口 2/7 与 focus 内存锁 DB 行级替代待决策；D-01 批次 1 预算面盘点+缺口 14 修复已交付 `41db927`；D-02 批次 1 连接面盘点已交付（docs-only），缺口 1 fail-open 回退归批次 2 修，见「最近完成」首条。）
 
 **独立真实验收线：** X-01 核实实际运行版本及数据库 head（仓库记录 `0071_activity_summary` 不表示运行库已升级）；MU-04、Hermes、技能真实连接、邮件/管家旅程、M2 20+20 样本、桌宠和硬件按条件执行。环境不足时登记阻塞，继续可独立推进的软件批次。
 
@@ -434,6 +434,8 @@
 - [x] 验收后按 `docs/07` 的实施顺序接真实数据：health/activity/usage/quality/conflicts/pairing/diagnostics + logs/privacy/system 三个聚合 dashboard（含实时日志独立 Tab）已全部接入真实数据；Trace、隐私审计、备份恢复和成本能力按 M3B 计划推进。
 
 ## 3. 最近完成
+
+- [x] 2026-12-08 `D-02 批次 1：直接领域连接预算逐路径盘点（只读，无行为变化）`：21 类出站面逐路径取证落 [00 §160 直接连接预算盘点节](./00-产品与架构.md)。**已记账 8 类核对在位**（§137~§150 基线逐物理尝试）：LLM 路由/日历同步（逐 PROPFIND·REPORT·分页·刷新）/Google OAuth 交换/MCP（逐 HTTP 含握手·分页·关闭，fail-closed）/管理探针四类（高德·HA·模型·SenseAudio admin）/语音 ASR·TTS 逐次/能力模型逐循环+GET 报价含重试/头像图像生成经能力路径。**部分记账面**：聊天工具族 executor 工具次数一次，内部重试不逐尝试（AmapProvider 重试循环/技能连接 401 刷新/webfetch 重定向）；commute 无 Run 无费用。**缺口登记 5 项**：①（D，批次 2 修）Google/CalDAV 原生客户端 fail-open 回退裸发（_send 无 runner 直发，与 MCP fail-closed 基线不一致）；②（W）Hermes 全链无记账（提交/轮询/停止/健康探测，自有配额与 Run 预算无关）；③（W）embeddings 无记账+私网假设仅 docstring；④（W）技能连接无记账+工具族重试语义待统一；⑤（S 决策先行）自托管/免费面（pnkx/邮件传输/push/MQTT/SSO/HA 运行时）陌生客户端范围声明。附带登记（S）EgressGuard 仅覆盖能力模型面。**验证**：无代码改动，盘点批次；关键判定经人工抽查行号复核。**限制**：MQTT 出站 publish 未发现但不能排除；EgressGuard 覆盖面未逐客户端审计。业务提交哈希：无（盘点批次，docs-only）。
 
 - [x] 2026-12-08 `D-01 批次 1：非聊天入口预算面逐入口盘点+缺口 14 修复（operations 漏斗补启动恢复）`：**盘点**（落 [00 §160 预算面盘点节](./00-产品与架构.md)）——16 类非聊天入口逐个取证预算接线：①预算快照来源统一（全部取发布配置 snapshot.config.run_budget，wiring 注入 runtime_config，构造默认仅在 wiring 未注入时兜底；无入口硬编码关闭，job_model_budget 尊重历史 disabled 快照）；②漏斗×恢复矩阵（model/delivery/speech/tool/operations 五漏斗的启动扫+惰性触发点逐个核对）；③后台/探针入口补录（Admin 模型探针/高德探针经 owned_admin_sdk_request——owner=首个 setup_slot=1 活跃凭证用户、缺省 BudgetDenied；mcp/google_oauth/calendar_sync/stream_operation/voice_turn 均经 operate_with_run 子 Run）；④父血缘 trace 双格式登记（operate_with_run 记 quota_origins、deliver_once 记 budget_parent_id，语义等价并存）；⑤身份核对（感知/会议 ContextVar 强制；审议/语音/探活/admin/mcp/oauth 直传确定性真实用户，§26 合规）。**修复（缺口 14，E 级）**——recover_expired_operations 全仓仅 operate_with_run 开头惰性触发，recover_incomplete_turns 启动恢复块覆盖 tool/speech/model/delivery/stale 五类、独缺 operations；崩溃后过期 operation Run 连同模型费用预留滞留到下一次任意操作才收口（感知循环禁用时可无限期滞留）。修复：启动恢复块补 recover_expired_operations，五漏斗恢复口径一致。**测试**——test_runs 新增 test_startup_recovery_expires_interrupted_operation_runs（RED→GREEN）。**验证**：架构门禁零豁免；ruff/format（2 文件）+mypy（1 文件）零错；受影响回归 8 文件 exit=0 零失败；全量 `-n 4` 29 项与 2026-12-01 冻结基线逐一一致、零新增。**限制**：未跑 PG 集成；探针身份与 B-04 缺口 7 同一决策域维持登记；父血缘 trace 双格式并存（S 登记不合并）；D-02 直接领域连接预算为下一工作包。业务提交哈希 `41db927`（已回填）。
 
