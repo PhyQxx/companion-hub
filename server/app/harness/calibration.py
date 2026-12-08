@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import math
+from collections.abc import Sequence
 from importlib.metadata import version
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -40,6 +42,43 @@ class CalibrationCorpus(StrictModel):
         if len({case.id for case in self.cases}) != len(self.cases):
             raise ValueError("calibration_case_ids_not_unique")
         return self
+
+
+class BudgetSample(StrictModel):
+    """One settled model call: reserved budget tokens vs provider-reported usage."""
+
+    reserved_tokens: Annotated[int, Field(gt=0)]
+    actual_tokens: Annotated[int, Field(ge=0)]
+
+
+def budget_error_report(samples: Sequence[BudgetSample]) -> dict[str, object]:
+    """预算误差分布：实际/预留比值与绝对误差的最近秩分位数。
+
+    实际>预留即为预算溢出（underestimate）。只报计数与比值，不含正文；
+    样本为空或预留非正是输入错误。
+    """
+    if not samples:
+        raise ValueError("budget_samples_empty")
+
+    def rank(values: list[float], q: float) -> float:
+        ordered = sorted(values)
+        return ordered[max(0, math.ceil(q * len(ordered)) - 1)]
+
+    ratios = [s.actual_tokens / s.reserved_tokens for s in samples]
+    errors = [float(abs(s.actual_tokens - s.reserved_tokens)) for s in samples]
+    overruns = sum(1 for s in samples if s.actual_tokens > s.reserved_tokens)
+    return {
+        "samples": len(samples),
+        "overruns": overruns,
+        "overrun_rate": round(overruns / len(samples), 4),
+        "ratio_min": round(min(ratios), 4),
+        "ratio_p50": round(rank(ratios, 0.50), 4),
+        "ratio_p90": round(rank(ratios, 0.90), 4),
+        "ratio_p95": round(rank(ratios, 0.95), 4),
+        "ratio_max": round(max(ratios), 4),
+        "abs_error_p50": round(rank(errors, 0.50), 1),
+        "abs_error_p95": round(rank(errors, 0.95), 1),
+    }
 
 
 def calibrate(corpus: CalibrationCorpus, spec: ContextTokenizer) -> dict[str, object]:
