@@ -11,11 +11,9 @@ from uuid import UUID
 
 from sqlalchemy import case, select, update
 
-from app.cognition import (
-    ActionRegistry,
-    CognitiveCycle,
-    CognitiveDecision,
-)
+from app.cognition import CognitiveDecision
+from app.cognition.action_ports import ActionRegistryPort
+from app.cognition.ports import CognitiveCyclePort
 from app.config import ConfigStore, DatabaseConfigStore, HubConfig
 from app.db import (
     AppUserRecord,
@@ -47,6 +45,8 @@ from app.memory import (
     MemoryStore,
     MemorySubjectKind,
 )
+from app.memory.retrieval_ports import MemoryRetrievalPort, MemoryStorePort
+from app.memory.turn_ports import MemoryTurnIngestionPort
 from app.persona import PersonaStore
 from app.runs.budget import RunModelBudget, recover_stale_reservations
 from app.runs.chat_parent import require_chat_parent
@@ -66,7 +66,12 @@ from app.timeline import (
     BrowserActivityRecallService,
     HistoryRecallService,
     ScreenActivityRecallService,
-    TimelineStore,
+)
+from app.timeline.ports import (
+    BrowserActivityRecallPort,
+    HistoryRecallPort,
+    ScreenActivityRecallPort,
+    TimelineStorePort,
 )
 from app.tools import (
     ClientLocation,
@@ -115,12 +120,14 @@ class ChatService:
         *,
         router_builder: Callable[[HubConfig], CompletionBackend] | None = None,
         persona_store: PersonaStore | None = None,
-        memory_store: MemoryStore | None = None,
+        memory_store: MemoryStorePort | None = None,
         memory_extractor: MemoryExtractor | None = None,
-        timeline_store: TimelineStore | None = None,
-        history_recall_service: HistoryRecallService | None = None,
-        screen_activity_recall_service: ScreenActivityRecallService | None = None,
-        browser_activity_recall_service: BrowserActivityRecallService | None = None,
+        memory_retriever: MemoryRetrievalPort | None = None,
+        memory_ingester: MemoryTurnIngestionPort | None = None,
+        timeline_store: TimelineStorePort | None = None,
+        history_recall_service: HistoryRecallPort | None = None,
+        screen_activity_recall_service: ScreenActivityRecallPort | None = None,
+        browser_activity_recall_service: BrowserActivityRecallPort | None = None,
         capability_provider: RuntimeCapabilityProvider | None = None,
         device_tool: ToolHandler | None = None,
         device_tools: Iterable[ToolHandler] = (),
@@ -133,10 +140,10 @@ class ChatService:
         web_fetch: FetchWebpageTool | None = None,
         web_search: WebSearchTool | None = None,
         safety: Any | None = None,
-        cognitive_cycle: CognitiveCycle | None = None,
+        cognitive_cycle: CognitiveCyclePort | None = None,
         avatar_store: Any | None = None,
         goal_tracker: Any | None = None,
-        action_registry: ActionRegistry | None = None,
+        action_registry: ActionRegistryPort | None = None,
     ) -> None:
         self._database = database
         self.runs = RunStore(database)
@@ -183,9 +190,19 @@ class ChatService:
         self._activity_tracker = None
         self._context_assembler = ContextAssembler()
         self._memory_consistency_guard = MemoryConsistencyGuard()
-        self._memory_retriever = MemoryRetriever(memory_store) if memory_store else None
+        self._memory_retriever = (
+            memory_retriever
+            if memory_retriever is not None
+            else (MemoryRetriever(memory_store) if memory_store is not None else None)
+        )
         self._memory_ingester = (
-            MemoryIngester(memory_store, extractor=memory_extractor) if memory_store else None
+            memory_ingester
+            if memory_ingester is not None
+            else (
+                MemoryIngester(memory_store, extractor=memory_extractor)
+                if memory_store is not None
+                else None
+            )
         )
         self._memory_review_worker = None
         if self._memory_ingester is not None:

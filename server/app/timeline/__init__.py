@@ -6,15 +6,17 @@ from app._exports import resolve_export
 
 if TYPE_CHECKING:
     from .browser_recall import (
-        BrowserActivityRecallResult,
         BrowserActivityRecallService,
-        BrowserActivitySegment,
         has_browser_activity_intent,
     )
     from .models import (
+        BrowserActivityRecallResult,
+        BrowserActivitySegment,
         HistoryRecallResult,
         RecallMode,
         RecallPlan,
+        ScreenActivityRecallResult,
+        ScreenActivitySegment,
         TemporalRange,
         TimelineActor,
         TimelineEvent,
@@ -24,24 +26,22 @@ if TYPE_CHECKING:
     )
     from .recall import HistoryRecallService, TemporalQueryParser, has_history_intent
     from .screen_recall import (
-        ScreenActivityRecallResult,
         ScreenActivityRecallService,
-        ScreenActivitySegment,
         has_screen_activity_intent,
     )
     from .store import TimelineStore, timeline_record_from_event
 
 _EXPORTS = {
-    "BrowserActivityRecallResult": ("app.timeline.browser_recall", "BrowserActivityRecallResult"),
+    "BrowserActivityRecallResult": ("app.timeline.models", "BrowserActivityRecallResult"),
     "BrowserActivityRecallService": ("app.timeline.browser_recall", "BrowserActivityRecallService"),
-    "BrowserActivitySegment": ("app.timeline.browser_recall", "BrowserActivitySegment"),
+    "BrowserActivitySegment": ("app.timeline.models", "BrowserActivitySegment"),
     "HistoryRecallResult": ("app.timeline.models", "HistoryRecallResult"),
     "HistoryRecallService": ("app.timeline.recall", "HistoryRecallService"),
     "RecallMode": ("app.timeline.models", "RecallMode"),
     "RecallPlan": ("app.timeline.models", "RecallPlan"),
-    "ScreenActivityRecallResult": ("app.timeline.screen_recall", "ScreenActivityRecallResult"),
+    "ScreenActivityRecallResult": ("app.timeline.models", "ScreenActivityRecallResult"),
     "ScreenActivityRecallService": ("app.timeline.screen_recall", "ScreenActivityRecallService"),
-    "ScreenActivitySegment": ("app.timeline.screen_recall", "ScreenActivitySegment"),
+    "ScreenActivitySegment": ("app.timeline.models", "ScreenActivitySegment"),
     "TemporalQueryParser": ("app.timeline.recall", "TemporalQueryParser"),
     "TemporalRange": ("app.timeline.models", "TemporalRange"),
     "TimelineActor": ("app.timeline.models", "TimelineActor"),

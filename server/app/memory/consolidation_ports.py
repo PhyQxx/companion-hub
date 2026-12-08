@@ -20,11 +20,11 @@ class MemoryConsolidationRepository(Protocol):
     async def list_memories(
         self,
         *,
-        user_id: UUID,
-        subject_kind: MemorySubjectKind,
-        subject_key: str,
-        fact_key: str,
-        status: MemoryStatus,
+        user_id: UUID | None = None,
+        subject_kind: MemorySubjectKind | None = None,
+        subject_key: str | None = None,
+        fact_key: str | None = None,
+        status: MemoryStatus | None = None,
         limit: int,
     ) -> list[MemoryEntry]: ...
 

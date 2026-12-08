@@ -96,3 +96,43 @@ class HistoryRecallResult:
     evidence: tuple[TimelineEvidence, ...]
     search_count: int
     candidate_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenActivitySegment:
+    start_at: datetime
+    end_at: datetime
+    display: int
+    summaries: tuple[str, ...]
+    observation_count: int
+    timeline_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenActivityRecallResult:
+    temporal_range: TemporalRange
+    events: tuple[TimelineEvent, ...]
+    segments: tuple[ScreenActivitySegment, ...]
+    candidate_count: int
+    truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserActivitySegment:
+    start_at: datetime
+    end_at: datetime
+    origin: str
+    host: str
+    page_titles: tuple[str, ...]
+    summaries: tuple[str, ...]
+    observation_count: int
+    timeline_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserActivityRecallResult:
+    temporal_range: TemporalRange
+    events: tuple[TimelineEvent, ...]
+    segments: tuple[BrowserActivitySegment, ...]
+    candidate_count: int
+    truncated: bool

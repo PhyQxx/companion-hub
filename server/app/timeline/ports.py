@@ -8,6 +8,9 @@ from uuid import UUID
 from app.schemas.common import PrivacyLevel
 
 from .models import (
+    BrowserActivityRecallResult,
+    HistoryRecallResult,
+    ScreenActivityRecallResult,
     TimelineActor,
     TimelineEvent,
     TimelineEvidence,
@@ -44,3 +47,66 @@ class TimelineRecallRepository(TimelineSearchRepository, Protocol):
         privacy_level: PrivacyLevel,
         limit: int = 8,
     ) -> tuple[TimelineEvidence, ...]: ...
+
+
+class TimelineStorePort(TimelineRecallRepository, Protocol):
+    """会话侧时间线存储门面契约（消费方 chat 走此协议）。"""
+
+    async def purge_conversation(self, conversation_id: UUID) -> int: ...
+
+    async def index_completed_turn(
+        self,
+        *,
+        user_id: UUID,
+        conversation_id: UUID,
+        user_message_id: UUID,
+        user_text: str,
+        user_occurred_at: datetime,
+        assistant_message_id: UUID,
+        assistant_text: str,
+        assistant_occurred_at: datetime,
+        privacy_level: PrivacyLevel,
+        enforce_sources: bool = False,
+    ) -> tuple[TimelineEvent, ...]: ...
+
+
+class HistoryRecallPort(Protocol):
+    """历史召回门面契约（消费方 chat 走此协议）。"""
+
+    async def recall(
+        self,
+        query: str,
+        *,
+        user_id: UUID,
+        privacy_level: PrivacyLevel,
+        now: datetime | None = None,
+        timezone_name: str | None = None,
+    ) -> HistoryRecallResult: ...
+
+
+class ScreenActivityRecallPort(Protocol):
+    """屏幕活动召回门面契约（消费方 chat 走此协议）。"""
+
+    async def recall(
+        self,
+        query: str,
+        *,
+        user_id: UUID,
+        privacy_level: PrivacyLevel,
+        now: datetime,
+        timezone_name: str,
+    ) -> ScreenActivityRecallResult | None: ...
+
+
+class BrowserActivityRecallPort(Protocol):
+    """浏览活动召回门面契约（消费方 chat 走此协议）。"""
+
+    async def recall(
+        self,
+        query: str,
+        *,
+        user_id: UUID,
+        privacy_level: PrivacyLevel,
+        now: datetime,
+        timezone_name: str,
+    ) -> BrowserActivityRecallResult | None: ...

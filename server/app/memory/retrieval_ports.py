@@ -7,8 +7,9 @@ from uuid import UUID
 
 from app.schemas.common import PrivacyLevel
 
-from .models import MemoryEntry, MemoryStatus, MemorySubjectKind
-from .retrieval_models import RetrievalCandidate
+from .consolidation_ports import MemoryConsolidationRepository
+from .models import DeletionReceipt, MemoryEntry, MemoryStatus, MemorySubjectKind
+from .retrieval_models import MemoryHit, RetrievalCandidate, RetrievalResult
 
 
 class EmbeddingQueryPort(Protocol):
@@ -81,3 +82,49 @@ class MemoryRetrievalRepository(Protocol):
     ) -> list[tuple[int, float]]: ...
 
     async def record_access(self, memory_ids: Sequence[int]) -> None: ...
+
+
+class MemoryRetrievalPort(Protocol):
+    """检索门面契约（消费方 chat 走此协议）。"""
+
+    async def retrieve(
+        self,
+        query: str,
+        *,
+        user_id: UUID,
+        privacy_level: PrivacyLevel,
+        now: datetime | None = None,
+        deep: bool = False,
+    ) -> RetrievalResult: ...
+
+    def grounded_hits(self, result: RetrievalResult) -> tuple[MemoryHit, ...]: ...
+
+
+class MemoryStorePort(
+    MemoryRetrievalRepository, MemoryConsolidationRepository, MemoryQueryPort, Protocol
+):
+    """会话侧存储门面契约（消费方 chat 走此协议；MemoryStore 结构化满足）。
+
+    chat 从门面派生检索/入库实现兜底并调用维护方法；查询契约继承
+    MemoryQueryPort（tools/memory_query 同源），读写面不暴露 ORM Record。
+    """
+
+    async def record_use(
+        self, memory_id: int, *, user_id: UUID, turn_key: str, kind: str, timezone: str = "UTC"
+    ) -> None: ...
+
+    async def decay_memories(self) -> int: ...
+
+    async def wake_periodic_memories(self) -> int: ...
+
+    async def hard_delete_by_source(
+        self,
+        source_kind: str,
+        source_ids: Sequence[str],
+        *,
+        entity_kind: str,
+        entity_id: str,
+        actor: str,
+        reason: str | None = None,
+        always_record: bool = False,
+    ) -> DeletionReceipt: ...

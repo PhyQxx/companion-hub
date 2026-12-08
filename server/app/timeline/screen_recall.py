@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 from copy import deepcopy
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TypeVar
 from uuid import UUID
@@ -10,7 +9,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.schemas.common import PrivacyLevel, persistent_privacy_levels
 
-from .models import TemporalRange, TimelineEvent, TimelineSourceType
+from .models import (
+    ScreenActivityRecallResult,
+    ScreenActivitySegment,
+    TimelineEvent,
+    TimelineSourceType,
+)
 from .ports import TimelineSearchRepository
 from .recall import TemporalQueryParser
 
@@ -30,25 +34,6 @@ _SUMMARY_MARKERS = re.compile(
 def has_screen_activity_intent(query: str) -> bool:
     """只拦截屏幕历史总结；查看“当前屏幕”仍交给 capture_screen 工具。"""
     return bool(_SCREEN_MARKERS.search(query) and _SUMMARY_MARKERS.search(query))
-
-
-@dataclass(frozen=True, slots=True)
-class ScreenActivitySegment:
-    start_at: datetime
-    end_at: datetime
-    display: int
-    summaries: tuple[str, ...]
-    observation_count: int
-    timeline_ids: tuple[int, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class ScreenActivityRecallResult:
-    temporal_range: TemporalRange
-    events: tuple[TimelineEvent, ...]
-    segments: tuple[ScreenActivitySegment, ...]
-    candidate_count: int
-    truncated: bool
 
 
 class ScreenActivityRecallService:

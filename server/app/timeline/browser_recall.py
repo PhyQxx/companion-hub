@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from copy import deepcopy
-from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -16,7 +15,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.schemas.common import PrivacyLevel, persistent_privacy_levels
 
-from .models import TemporalRange, TimelineEvent, TimelineSourceType
+from .models import (
+    BrowserActivityRecallResult,
+    BrowserActivitySegment,
+    TimelineEvent,
+    TimelineSourceType,
+)
 from .ports import TimelineSearchRepository
 from .recall import TemporalQueryParser
 from .screen_recall import MERGE_GAP, _compact_segments, _similar
@@ -34,27 +38,6 @@ _SUMMARY_MARKERS = re.compile(
 def has_browser_activity_intent(query: str) -> bool:
     """只拦截浏览历史总结；查看"当前网页"仍交给 inspect_webpage 工具。"""
     return bool(_BROWSER_MARKERS.search(query) and _SUMMARY_MARKERS.search(query))
-
-
-@dataclass(frozen=True, slots=True)
-class BrowserActivitySegment:
-    start_at: datetime
-    end_at: datetime
-    origin: str
-    host: str
-    page_titles: tuple[str, ...]
-    summaries: tuple[str, ...]
-    observation_count: int
-    timeline_ids: tuple[int, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class BrowserActivityRecallResult:
-    temporal_range: TemporalRange
-    events: tuple[TimelineEvent, ...]
-    segments: tuple[BrowserActivitySegment, ...]
-    candidate_count: int
-    truncated: bool
 
 
 class BrowserActivityRecallService:

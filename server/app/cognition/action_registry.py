@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
@@ -22,6 +22,9 @@ from app.tools.desktop_actions import (
     DesktopSetVolumeArgs,
 )
 from app.tools.hermes import HermesDelegateArgs, HermesStatusArgs
+
+if TYPE_CHECKING:
+    from app.cognition.action_ports import ActionRegistryPort
 
 
 class ActionRisk(StrEnum):
@@ -532,7 +535,7 @@ def build_builtin_action_registry() -> ActionRegistry:
     return registry
 
 
-def render_action_catalog(registry: ActionRegistry, *, max_entries: int = 40) -> str:
+def render_action_catalog(registry: ActionRegistryPort, *, max_entries: int = 40) -> str:
     """把注册表中 skill.* 写动作渲染成紧凑目录（自描述能力清单）。
 
     技能说明是手写文案，会与注册表事实漂移（2026-09-30 连续多轮：说明自称
