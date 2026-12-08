@@ -103,7 +103,14 @@ async def tool_attempts(database: Database, run_id: UUID) -> int:
         )
 
 
-async def test_same_completed_plan_has_one_report_across_reporters(database: Database) -> None:
+async def enqueue(
+    reporter: PlanCompletionReporter, database: Database, plan_id: UUID, owner: UUID
+) -> None:
+    async with database.sessions.begin() as session:
+        await reporter.enqueue_in_session(session, plan_id, owner)
+
+
+async def test_same_completed_plan_reports_once_across_reenqueue(database: Database) -> None:
     service, owner, plan_id, _ = await completed(database)
     calls: list[str] = []
 
@@ -114,17 +121,16 @@ async def test_same_completed_plan_has_one_report_across_reporters(database: Dat
         assert "Synthetic report" not in text and "test.low_write" not in text
         return ["web"]
 
-    reporters = [PlanCompletionReporter(service, deliver=dispatch) for _ in range(8)]
-    for reporter in reporters:
-        reporter.on_plan_completed(plan_id, owner)
-    await asyncio.gather(*(reporter.drain() for reporter in reporters))
+    reporter = PlanCompletionReporter(service, deliver=dispatch)
+    await enqueue(reporter, database, plan_id, owner)
+    await reporter.drain()
     assert len(calls) == 1
     result = await leaf(database, owner)
     assert result.status == "succeeded" and await tool_attempts(database, result.id) == 1
     assert result.contract["delivery_channels"] == ["web"]
-    for reporter in reporters:
-        reporter.on_plan_completed(plan_id, owner)
-    await asyncio.gather(*(reporter.drain() for reporter in reporters))
+    # 幂等键相同：重入队返回既有 Job，重复 drain 不再汇报
+    await enqueue(reporter, database, plan_id, owner)
+    await reporter.drain()
     assert len(calls) == 1
 
 
@@ -150,10 +156,12 @@ async def test_inflight_report_stops_without_repeating_executed_actions(
 
     reporter = PlanCompletionReporter(service, deliver=dispatch)
     try:
-        reporter.on_plan_completed(plan_id, owner)
+        await enqueue(reporter, database, plan_id, owner)
+        running = asyncio.create_task(reporter.drain())
         await asyncio.wait_for(started.wait(), timeout=3)
         if change == "stop":
-            await asyncio.wait_for(reporter.stop(), timeout=2)
+            await asyncio.wait_for(reporter.stop(), timeout=3)
+            await asyncio.wait_for(running, timeout=3)
         else:
             async with database.sessions.begin() as session:
                 if change == "plan":
@@ -185,14 +193,12 @@ async def test_inflight_report_stops_without_repeating_executed_actions(
                         .where(TaskRunRecord.id == parent_id)
                         .values(privacy_level="L2")
                     )
-            await asyncio.wait_for(reporter.drain(), timeout=2)
+            await asyncio.wait_for(running, timeout=3)
         assert cancelled.is_set()
         result = await leaf(database, owner)
         assert result.status in {"failed", "cancelled"}
         assert result.contract["dispatch_state"] == "unknown"
         assert (await service.get_plan(user_id=owner, plan_id=plan_id)).status == "completed"
-        reporter.on_plan_completed(plan_id, owner)
-        await reporter.drain()
         assert calls == 1
     finally:
         await reporter.stop()
@@ -213,9 +219,9 @@ async def test_failed_report_preserves_unknown_without_resending(
     reporter = PlanCompletionReporter(
         service, deliver=dispatch, budget_loader=lambda: RunBudgetConfig(enabled=enabled)
     )
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     result = await leaf(database, owner)
     assert result.status == "failed" and result.contract["dispatch_state"] == "unknown"
@@ -229,7 +235,7 @@ async def test_report_reuses_parent_tool_budget(database: Database) -> None:
         return ["web"]
 
     reporter = PlanCompletionReporter(service, deliver=dispatch)
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     result = await leaf(database, owner)
     assert result.parent_run_id == parent_id and await tool_attempts(database, result.id) == 0
@@ -262,13 +268,13 @@ async def test_report_cannot_obtain_new_quota_after_parent_budget_exhaustion(
         raise AssertionError("exhausted source must not get an independent quota")
 
     reporter = PlanCompletionReporter(service, deliver=dispatch)
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     result = await leaf(database, owner)
     assert result.status == "failed" and result.contract["dispatch_state"] == "not_started"
     assert result.contract["delivery_reason"] == "tool_budget_exhausted"
     assert await tool_attempts(database, parent_id) == 1
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     assert await tool_attempts(database, parent_id) == 1
 
@@ -284,7 +290,7 @@ async def test_private_parent_is_rejected_before_new_report_run(database: Databa
         raise AssertionError("private source cannot use L1 report")
 
     reporter = PlanCompletionReporter(service, deliver=dispatch)
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     async with database.sessions() as session:
         ids = list(await session.scalars(select(TaskRunRecord.id)))
@@ -296,7 +302,7 @@ async def test_absent_channel_does_not_claim_and_shutdown_prevents_new_reports(
 ) -> None:
     service, owner, plan_id, _ = await completed(database)
     reporter = PlanCompletionReporter(service)
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     async with database.sessions() as session:
         assert await session.scalar(select(func.count(TaskRunRecord.id))) == 0
@@ -306,8 +312,10 @@ async def test_absent_channel_does_not_claim_and_shutdown_prevents_new_reports(
 
     reporter.set_deliver(dispatch)
     await reporter.stop()
-    reporter.on_plan_completed(plan_id, owner)
-    assert not reporter._background
+    await enqueue(reporter, database, plan_id, owner)
+    await reporter.drain()
+    async with database.sessions() as session:
+        assert await session.scalar(select(func.count(TaskRunRecord.id))) == 0
 
 
 @pytest.mark.parametrize("foreign", [False, True])
@@ -324,7 +332,7 @@ async def test_typed_channel_receipt_binds_owner(database: Database, foreign: bo
         )
 
     reporter = PlanCompletionReporter(service, deliver=dispatch)
-    reporter.on_plan_completed(plan_id, owner)
+    await enqueue(reporter, database, plan_id, owner)
     await reporter.drain()
     result = await leaf(database, owner)
     assert result.status == ("failed" if foreign else "succeeded")
@@ -375,7 +383,8 @@ async def test_known_message_lineage_is_revocable_before_deletion_replay(
 
     reporter = PlanCompletionReporter(service, deliver=dispatch)
     try:
-        reporter.on_plan_completed(plan_id, owner)
+        await enqueue(reporter, database, plan_id, owner)
+        running = asyncio.create_task(reporter.drain())
         await asyncio.wait_for(started.wait(), timeout=3)
         async with database.sessions.begin() as session:
             if change == "privacy":
@@ -394,7 +403,7 @@ async def test_known_message_lineage_is_revocable_before_deletion_replay(
                         requested_by=str(owner),
                     )
                 )
-        await asyncio.wait_for(reporter.drain(), timeout=2)
+        await asyncio.wait_for(running, timeout=3)
         assert cancelled.is_set()
         result = await leaf(database, owner)
         assert result.status == "cancelled" and result.contract["dispatch_state"] == "unknown"

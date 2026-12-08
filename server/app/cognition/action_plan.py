@@ -149,8 +149,6 @@ class PlanChangedEvent(StrictModel):
 
 ExecutionListener = Callable[[PlanExecutionEvent], Awaitable[None]]
 ChangeListener = Callable[[PlanChangedEvent], Awaitable[None]]
-# DIST：计划全部完成后的回调（plan_id, user_id）
-PlanCompletionCallback = Callable[[UUID, UUID], None]
 PlanCompletionEnqueuer = Callable[[AsyncSession, UUID, UUID], Awaitable[None]]
 
 
@@ -175,8 +173,6 @@ class ActionPlanService:
         ) = None
         self._execution_listener: ExecutionListener | None = None
         self._change_listener: ChangeListener | None = None
-        # DIST/BTL-03：计划全部步骤完成后的回调列表（每个回调自身转后台执行）
-        self._completion_callbacks: list[PlanCompletionCallback] = []
         self._completion_enqueuers: list[PlanCompletionEnqueuer] = []
 
     @property
@@ -201,14 +197,6 @@ class ActionPlanService:
     def add_completion_enqueuer(self, callback: PlanCompletionEnqueuer) -> None:
         """Only enqueue local durable work; no network calls in this transaction."""
         self._completion_enqueuers.append(callback)
-
-    def add_completion_callback(self, callback: PlanCompletionCallback) -> None:
-        """BTL-03：追加计划完成回调（DIST 蒸馏、完成汇报等）；异常只记日志。"""
-        self._completion_callbacks.append(callback)
-
-    def set_completion_callback(self, callback: PlanCompletionCallback) -> None:
-        """DIST：单回调快捷入口（清空后设为唯一回调）。"""
-        self._completion_callbacks = [callback]
 
     def set_change_listener(self, listener: ChangeListener) -> None:
         self._change_listener = listener
@@ -757,14 +745,6 @@ class ActionPlanService:
                 reason_code=view.reason_code,
             )
         )
-        if view.status == ActionPlanStatus.COMPLETED.value and self._completion_callbacks:
-            # DIST/BTL-03：全部完成后触发回调；回调自身负责转后台，同步调用
-            # 不阻塞执行返回，每个回调的异常只记日志互不影响。
-            for callback in self._completion_callbacks:
-                try:
-                    callback(plan_id, user_id)
-                except Exception:
-                    logger.warning("plan completion callback failed: %s", plan_id, exc_info=True)
         return view
 
     async def _claim_next_step(

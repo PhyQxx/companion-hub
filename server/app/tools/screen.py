@@ -89,6 +89,7 @@ class ScreenAnalyzer(Protocol):
         media_type: str,
         prompt: str,
         privacy_level: PrivacyLevel,
+        source_id: UUID | None = None,
     ) -> ScreenAnalysis: ...
 
 
@@ -134,6 +135,7 @@ class CapabilityScreenAnalyzer:
         media_type: str,
         prompt: str,
         privacy_level: PrivacyLevel,
+        source_id: UUID | None = None,
     ) -> ScreenAnalysis:
         encoded = base64.b64encode(data).decode("ascii")
         result = await self._service.analyze_vision(
@@ -142,6 +144,7 @@ class CapabilityScreenAnalyzer:
             privacy_level=privacy_level,
             thinking=False,
             max_tokens=2_048,
+            source_id=source_id,
         )
         return ScreenAnalysis(text=result.text, provider=result.model)
 

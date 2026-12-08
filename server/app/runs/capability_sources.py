@@ -77,6 +77,7 @@ class SqlCapabilityExecution:
         evidence: Callable[[object], dict[str, str]],
         source_guard: Callable[[], Awaitable[None]],
         cost_endpoint: str,
+        source_id: UUID | None = None,
     ) -> object:
         return await operate_with_run(
             self._database,
@@ -89,4 +90,5 @@ class SqlCapabilityExecution:
             source_guard=source_guard,
             cost_endpoint=cost_endpoint,
             budget_source=self._budget_source,
+            source_id=source_id,
         )

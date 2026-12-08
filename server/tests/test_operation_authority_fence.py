@@ -280,3 +280,43 @@ async def test_operation_deadline_expiring_during_event_rolls_back_unissued_stat
             assert list(await session.scalars(select(ModelCostRecord))) == []
     finally:
         await storage.close()
+
+
+@pytest.mark.parametrize("backend", ["sqlite"])
+async def test_operation_run_contract_records_source_id(backend: str, tmp_path: Path) -> None:
+    storage = await prepared(backend, tmp_path)
+    try:
+        owner, _, _ = await seed(storage.database)
+        source = uuid7()
+        receipt = "fixture-receipt"
+
+        async def guard() -> None:
+            return None
+
+        async def invoke(mark_started: Callable[[], Awaitable[None]]) -> str:
+            await mark_started()
+            return receipt
+
+        result = await operation.operate_with_run(
+            storage.database,
+            policy(),
+            user_id=owner,
+            privacy_level=PrivacyLevel.L1,
+            entry="fixture.operation",
+            invoke=invoke,
+            evidence=lambda value: {"provider_request_id": value},
+            source_guard=guard,
+            cost_endpoint="fixture",
+            source_id=source,
+        )
+        assert result == receipt
+        async with storage.database.sessions() as session:
+            row = await session.scalar(
+                select(TaskRunRecord).where(
+                    TaskRunRecord.contract["entry"].as_string() == "fixture.operation"
+                )
+            )
+            assert row is not None
+            assert row.contract["source_id"] == str(source)
+    finally:
+        await storage.close()

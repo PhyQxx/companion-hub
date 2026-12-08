@@ -58,6 +58,7 @@ async def operate_with_run(
     terminal_write: Callable[[AsyncSession, T], Awaitable[None]] | None = None,
     transaction_fence: Callable[[AsyncSession], AbstractContextManager[None]] | None = None,
     trace_parent_id: UUID | None = None,
+    source_id: UUID | None = None,
     missing_quote_reason: Literal[
         "media_cost_estimate_unavailable",
         "voice_cost_estimate_unavailable",
@@ -300,6 +301,7 @@ async def operate_with_run(
                 "criterion": "provider_response_returned",
                 "required_work": [],
                 "operation_state": "not_started",
+                **({"source_id": str(source_id)} if source_id is not None else {}),
                 **(
                     {"quota_origins": [origin.model_dump(mode="json") for origin in parent.origins]}
                     if parent is not None and parent.origins

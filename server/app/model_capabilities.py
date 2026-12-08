@@ -150,6 +150,7 @@ class CapabilityModelService:
         thinking: bool = True,
         max_tokens: int = 8_192,
         user_id: UUID | None = None,
+        source_id: UUID | None = None,
     ) -> VisionAnalysisResult:
         endpoint_name, endpoint = self._selected(ModelKind.VISION)
         self._authorize(endpoint_name, endpoint, privacy_level)
@@ -182,6 +183,7 @@ class CapabilityModelService:
             endpoint_name=endpoint_name,
             privacy_level=privacy_level,
             user_id=user_id,
+            source_id=source_id,
         )
         if not isinstance(payload, dict):
             raise CapabilityModelError("provider_invalid_response")
@@ -426,6 +428,7 @@ class CapabilityModelService:
         endpoint_name: str,
         privacy_level: PrivacyLevel,
         user_id: UUID | None,
+        source_id: UUID | None = None,
     ) -> object:
         return await self._request_with_retries(
             endpoint,
@@ -435,6 +438,7 @@ class CapabilityModelService:
             endpoint_name=endpoint_name,
             privacy_level=privacy_level,
             user_id=user_id,
+            source_id=source_id,
         )
 
     async def _request_with_retries(
@@ -447,6 +451,7 @@ class CapabilityModelService:
         endpoint_name: str,
         privacy_level: PrivacyLevel,
         user_id: UUID | None,
+        source_id: UUID | None = None,
         source_guard: Callable[[], Awaitable[None]] | None = None,
     ) -> object:
         entry = {
@@ -554,6 +559,7 @@ class CapabilityModelService:
             evidence=evidence,
             source_guard=check,
             cost_endpoint=endpoint_name,
+            source_id=source_id,
         )
 
 

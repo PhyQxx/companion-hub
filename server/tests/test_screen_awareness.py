@@ -472,3 +472,30 @@ async def test_expires_proactive_event_window(migrated: Database) -> None:
     event = perception.submitted[0][0]
     assert event.expires_at is not None
     assert event.expires_at > datetime.now(UTC)
+
+
+async def test_analysis_carries_observation_lineage(migrated: Database) -> None:
+    # 视觉分析 Run 必须携带观察血缘：analyzer 收到的 source_id 与
+    # Timeline 观察行的 source_id 同源，可按观察追溯 Run。
+    gateway = FakeGateway(make_png((9, 8, 7)))
+    analyzer = FakeAnalyzer(ANALYSIS_JSON)
+    loop, _owner = make_loop(migrated, make_config(), gateway, analyzer)
+
+    await loop._tick(make_config().screen_awareness)
+
+    async with migrated.sessions() as session:
+        from sqlalchemy import select
+
+        from app.db import TimelineEventRecord
+
+        rows = list(
+            await session.scalars(
+                select(TimelineEventRecord).where(
+                    TimelineEventRecord.event_type == "screen.observed"
+                )
+            )
+        )
+    assert len(rows) == 2 and len(analyzer.calls) == 2
+    assert {str(call["source_id"]) for call in analyzer.calls} == {
+        str(row.source_id) for row in rows
+    }

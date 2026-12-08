@@ -214,10 +214,12 @@ async def test_propose_privacy_and_context_gates(database: Database, user_id: UU
 async def test_completion_reporter_delivers_after_plan_completes(
     database: Database, user_id: UUID
 ) -> None:
-    """计划全部执行完成后，汇报经主动通道送达；多槽回调互不影响。"""
+    """计划全部执行完成后，同事务入队汇报义务，经 Job 与主动通道送达；多槽 enqueuer 互不影响。"""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
     registry = _registry()
     delivered: list[tuple[str, dict[str, Any]]] = []
-    distiller_calls: list[UUID] = []
+    distiller_plans: list[UUID] = []
 
     async def deliver(text: str, **kwargs: Any) -> None:
         delivered.append((text, kwargs))
@@ -229,12 +231,12 @@ async def test_completion_reporter_delivers_after_plan_completes(
     service = ActionPlanService(database, registry, runner=runner)
     reporter = PlanCompletionReporter(service, deliver=deliver)
 
-    def distiller_stub(plan_id: UUID, plan_user_id: UUID) -> None:
-        del plan_user_id
-        distiller_calls.append(plan_id)
+    async def distiller_stub(session: AsyncSession, plan_id: UUID, plan_user_id: UUID) -> None:
+        del session, plan_user_id
+        distiller_plans.append(plan_id)
 
-    service.add_completion_callback(distiller_stub)
-    service.add_completion_callback(reporter.on_plan_completed)
+    service.add_completion_enqueuer(distiller_stub)
+    service.add_completion_enqueuer(reporter.enqueue_in_session)
 
     plan = await service.create_plan(
         user_id=user_id,
@@ -250,7 +252,7 @@ async def test_completion_reporter_delivers_after_plan_completes(
     await service.execute_plan(user_id=user_id, plan_id=plan.id)
     await reporter.drain()
 
-    assert distiller_calls == [plan.id]
+    assert distiller_plans == [plan.id]
     assert len(delivered) == 1
     text, kwargs = delivered[0]
     assert "关灯流程" not in text

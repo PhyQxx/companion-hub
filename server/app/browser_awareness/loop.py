@@ -26,6 +26,7 @@ from app.config import ConfigStore, DatabaseConfigStore, HubConfig
 from app.context.observation import ObservationOwnerGuard, ObservationUnavailable
 from app.context.owners import observation_owner
 from app.db import Database
+from app.harness.budget import BudgetDenied
 from app.ids import uuid7
 from app.llm import CompletionRequest, CompletionResult, LLMMessage, LLMRoute
 from app.llm.factory import build_router
@@ -364,6 +365,11 @@ class BrowserAwarenessLoop:
                 self._record_success()
                 return
             self._record_failure(error.reason_code, now)
+        except BudgetDenied as error:
+            # Run 状态拒绝（用户取消/失效/预算）不是分析器故障：只记原因，
+            # 不计连续失败、不进冷却，下一个 tick 继续观察。
+            self.state.last_error = error.reason_code
+            logger.info("browser awareness run denied: %s", error.reason_code)
         except Exception:
             self._record_failure("browser_analysis_failed", now)
             logger.warning("browser awareness analysis failed", exc_info=True)

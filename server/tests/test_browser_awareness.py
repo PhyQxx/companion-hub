@@ -19,6 +19,7 @@ from app.browser_awareness import (
 )
 from app.config.models import BrowserAwarenessConfig
 from app.db import Base, Database, create_database
+from app.harness.budget import BudgetDenied
 from app.ids import uuid7
 from app.memory.models import MemoryType
 from app.timeline.models import TimelineSourceType
@@ -42,9 +43,7 @@ class FakeCommand:
     id: UUID = field(default_factory=uuid7)
     status: str = "succeeded"
     reason_code: str | None = None
-    result_meta: dict[str, Any] | None = field(
-        default_factory=lambda: {"asset_id": str(uuid7())}
-    )
+    result_meta: dict[str, Any] | None = field(default_factory=lambda: {"asset_id": str(uuid7())})
 
 
 @dataclass
@@ -188,9 +187,7 @@ async def test_browser_tick_persists_only_origin_summary_and_branches(
     analyzer = FakeAnalyzer()
     memory = FakeMemory()
     perception = FakePerception()
-    loop, owner = make_loop(
-        database, gateway, analyzer, memory=memory, perception=perception
-    )
+    loop, owner = make_loop(database, gateway, analyzer, memory=memory, perception=perception)
 
     await loop._tick(BrowserAwarenessConfig(enabled=True, interval_seconds=15))
 
@@ -255,6 +252,28 @@ async def test_three_failures_enter_cooldown(database: Database) -> None:
     assert len(gateway.issued) == 3
     assert loop.state.cooldown_until is not None
     assert loop.state.last_error == "browser_unavailable"
+
+
+async def test_cancelled_run_denial_is_not_counted_as_failure(database: Database) -> None:
+    # 用户取消 Run（budget_run_inactive 等 Run 状态拒绝）不是分析器故障：
+    # 不计连续失败、不进冷却，只记录拒绝原因，后续 tick 继续观察。
+    analyzer = FakeAnalyzer()
+
+    async def cancel(**kwargs: Any) -> BrowserAnalysis:
+        analyzer.calls.append(kwargs)
+        raise BudgetDenied("budget_run_inactive")
+
+    analyzer.analyze = cancel  # type: ignore[method-assign]
+    loop, _ = make_loop(database, FakeGateway(document()), analyzer)
+    config = BrowserAwarenessConfig(enabled=True, interval_seconds=15)
+
+    for _ in range(3):
+        await loop._tick(config)
+
+    assert len(analyzer.calls) == 3
+    assert loop.state.consecutive_failures == 0
+    assert loop.state.cooldown_until is None
+    assert loop.state.last_error == "budget_run_inactive"
 
 
 async def test_restricted_page_rejection_is_a_silent_skip(database: Database) -> None:
@@ -332,9 +351,7 @@ async def test_browser_awareness_admin_endpoints_degrade_without_loop(
 ) -> None:
     app = FastAPI()
     app.include_router(
-        create_admin_browser_awareness_router(
-            TimelineStore(database), admin_token="admin-secret"
-        )
+        create_admin_browser_awareness_router(TimelineStore(database), admin_token="admin-secret")
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         unauthorized = await client.get("/api/v1/admin/browser-awareness/status")

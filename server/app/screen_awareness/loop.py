@@ -111,7 +111,13 @@ class VisionResult(Protocol):
 
 class VisionAnalyzer(Protocol):
     async def analyze(
-        self, *, data: bytes, media_type: str, prompt: str, privacy_level: PrivacyLevel
+        self,
+        *,
+        data: bytes,
+        media_type: str,
+        prompt: str,
+        privacy_level: PrivacyLevel,
+        source_id: UUID,
     ) -> VisionResult: ...
 
 
@@ -374,12 +380,14 @@ class ScreenAwarenessLoop:
         threshold = config.unchanged_skip_threshold or DEFAULT_UNCHANGED_THRESHOLD
         if state.last_hash is not None and hamming_distance(state.last_hash, digest) <= threshold:
             return
-        analysis = await guard.call(lambda: self._analyze_owned(owner, config, image))
+        observation_id = uuid7()
+        analysis = await guard.call(
+            lambda: self._analyze_owned(owner, config, image, source_id=observation_id)
+        )
         state.last_hash = digest
         state.last_analyzed_at = self._clock()
         state.last_summary = analysis.summary
 
-        observation_id = uuid7()
         await self._timeline.index_screen_observation(
             user_id=owner,
             observation_id=observation_id,
@@ -442,16 +450,19 @@ class ScreenAwarenessLoop:
         )
         return asset.data
 
-    async def _analyze_owned(self, owner: UUID, config: Any, image: bytes) -> ScreenAnalysis:
+    async def _analyze_owned(
+        self, owner: UUID, config: Any, image: bytes, *, source_id: UUID
+    ) -> ScreenAnalysis:
         with model_owner(owner):
-            return await self._analyze(config, image)
+            return await self._analyze(config, image, source_id=source_id)
 
-    async def _analyze(self, config: Any, image: bytes) -> ScreenAnalysis:
+    async def _analyze(self, config: Any, image: bytes, *, source_id: UUID) -> ScreenAnalysis:
         result = await self._analyzer.analyze(
             data=image,
             media_type="image/png",
             prompt=analysis_prompt(config.analysis_prompt),
             privacy_level=PrivacyLevel.L1,
+            source_id=source_id,
         )
         return parse_analysis(result.text)
 

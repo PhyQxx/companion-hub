@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import pytest
 from sqlalchemy import select
@@ -213,3 +213,55 @@ async def test_inactive_focus_owner_is_skipped_before_evaluation(
         == 0
     )
     assert not await runs(database, owner)
+
+
+async def test_recovered_unknown_cycle_closes_source_and_marks_nudged(
+    database: Database,
+) -> None:
+    # 过期恢复只把 Run 置 failed；被丢弃 attempt 的源回执（mark_nudged）
+    # 由下一 tick 准入惰性收口完成，冷却判定与丢弃 attempt 不脱节。
+    owner, service, clock = await focus(database)
+    live = service.get_session(str(owner))
+    assert live is not None and not live.nudged_at
+    source_id = uuid5(NAMESPACE_URL, f"aria:focus:{owner}:{live.session_id}")
+    run_id = uuid5(source_id, "long_work:0")
+    now = datetime.now(UTC)
+    async with database.sessions.begin() as session:
+        # 模拟进程崩溃：周期 0 attempt 已 started，回执事务未落盘。
+        # 确定性 Run 身份与 FocusDeliverySource.run_id 同源。
+        session.add(
+            TaskRunRecord(
+                id=run_id,
+                user_id=owner,
+                request_id=f"focus.nudge:{run_id}",
+                status="running",
+                privacy_level="L1",
+                contract={
+                    "entry": "focus.nudge",
+                    "criterion": "delivery_channels_returned",
+                    "dispatch_state": "started",
+                },
+                deadline=now - timedelta(seconds=1),
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    calls = 0
+
+    async def dispatch(text: str, **kwargs: object) -> list[str]:
+        nonlocal calls
+        calls += 1
+        pytest.fail("recovered unknown cycle must not re-dispatch")
+
+    scheduler = FocusScheduler(service, clock=lambda: clock["now"], deliverer=dispatch)
+    assert await scheduler.run_once() == 0
+    assert calls == 0
+    live = service.get_session(str(owner))
+    assert live is not None and bool(live.nudged_at)
+    assert await scheduler.run_once() == 0
+    async with database.sessions() as session:
+        record = await session.get(TaskRunRecord, run_id)
+        assert record is not None
+        assert record.status == "failed"
+        assert record.contract["dispatch_state"] == "unknown"
+        assert record.contract["delivery_reason"] == "delivery_interrupted"

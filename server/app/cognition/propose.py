@@ -254,15 +254,6 @@ class PlanCompletionReporter:
         if self._started and not self._stopped:
             self._worker.start()
 
-    def on_plan_completed(self, plan_id: UUID, user_id: UUID) -> None:
-        if self._stopped:
-            return
-        task = asyncio.create_task(
-            self._report(plan_id, user_id), name=f"aria-plan-report-{plan_id}"
-        )
-        self._background.add(task)
-        task.add_done_callback(self._background.discard)
-
     async def drain(self) -> None:
         """等待后台汇报任务完成；测试断言与优雅停机使用。"""
         if self._background:

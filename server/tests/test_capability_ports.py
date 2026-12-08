@@ -38,6 +38,7 @@ class ExecutionPort:
         evidence: Callable[[object], dict[str, str]],
         source_guard: Callable[[], Awaitable[None]],
         cost_endpoint: str,
+        source_id: UUID | None = None,
     ) -> object:
         self.calls.append((user_id, entry, policy))
 
