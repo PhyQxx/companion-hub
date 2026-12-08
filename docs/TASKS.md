@@ -1,6 +1,6 @@
 # Aria 当前任务
 
-> 最后更新：2026-12-08（B-04 批次 4 交付：W 级缺口 6/8/9 修复、缺口 5 恢复闭单半测试钉住——browser 感知取消不进冷却、屏幕观察血缘贯穿 Run 契约、propose 汇报删除进程内旁路收口 Job 路径，见「最近完成」首条；批次 3（缺口 4 关闭，D 级缺口全部关闭）、批次 2（缺口 1/3）、批次 1 盘点与 A-03 见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
+> 最后更新：2026-12-08（D-01 批次 1 交付：非聊天入口预算面逐入口盘点落 00 §160 预算面盘点节（预算快照来源/漏斗×恢复矩阵/管理探针与后台入口补录/父血缘 trace 双格式登记），修复缺口 14——operations 漏斗补启动恢复，见「最近完成」首条；B-04 批次 4、批次 3、批次 2、批次 1 见次条。A-01 阶段二批次 1~7、A-02、A-03 至此交付。）
 > 详细设计入口：[00-产品与架构.md](./00-产品与架构.md)
 > **进度查看入口：[整体架构与 Harness 改造进度](./架构改造进度.md)**（模块状态、剩余工作包、验收缺口和下一批队列）
 
@@ -43,7 +43,7 @@
 3. **B-03 / SUMMARY-01 策略准备。**
    - [ ] 按 §156 G2/G3/G6/G9 形成台账 kind 与恢复语义、软取消行/safety 保留期限、候选审阅迁移的决策表；决策明确后再实现迁移及重放回归。
    - [ ] 先核对已有 G7 会话来源作废覆盖，补列其他来源删除、独立总结删除后禁止重生成、旧备份恢复的合同；实现前同步设计文档，避免重复实现已交付部分。
-4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`、批次 3 已修缺口 4 `a505ec4`（D 级缺口全部关闭）、批次 4 已修缺口 6/8/9+缺口 5 恢复闭单半钉住 `ee447ad`，剩余缺口 2/7 与 focus 内存锁 DB 行级替代待决策，见「最近完成」首条。）
+4. **后续开发顺序：** A-01 后续域（chat/timeline/runs 等包纳入 DOMAIN_PACKAGES 留待显式架构决策）；B-04 入口身份/Run 清单→D-01 父预算→D-02 直接连接（含 Hermes）→D-03/D-04 媒体→D-05 对账；C/E 业务判据与学习质量；最后 F 冻结源码全量、性能、回退和恢复。（A-02 生命周期已于 2026-12-08 交付 `6c0e368`；A-03 tokenizer 校准已于 2026-12-08 交付 `6282692`；B-04 批次 2 已修缺口 1/3 `a61615d`、批次 3 已修缺口 4 `a505ec4`（D 级缺口全部关闭）、批次 4 已修缺口 6/8/9+缺口 5 恢复闭单半钉住 `ee447ad`，剩余缺口 2/7 与 focus 内存锁 DB 行级替代待决策；D-01 批次 1 预算面盘点+缺口 14 修复已交付 `41db927`，剩余 D-02~05，见「最近完成」首条。）
 
 **独立真实验收线：** X-01 核实实际运行版本及数据库 head（仓库记录 `0071_activity_summary` 不表示运行库已升级）；MU-04、Hermes、技能真实连接、邮件/管家旅程、M2 20+20 样本、桌宠和硬件按条件执行。环境不足时登记阻塞，继续可独立推进的软件批次。
 
@@ -434,6 +434,8 @@
 - [x] 验收后按 `docs/07` 的实施顺序接真实数据：health/activity/usage/quality/conflicts/pairing/diagnostics + logs/privacy/system 三个聚合 dashboard（含实时日志独立 Tab）已全部接入真实数据；Trace、隐私审计、备份恢复和成本能力按 M3B 计划推进。
 
 ## 3. 最近完成
+
+- [x] 2026-12-08 `D-01 批次 1：非聊天入口预算面逐入口盘点+缺口 14 修复（operations 漏斗补启动恢复）`：**盘点**（落 [00 §160 预算面盘点节](./00-产品与架构.md)）——16 类非聊天入口逐个取证预算接线：①预算快照来源统一（全部取发布配置 snapshot.config.run_budget，wiring 注入 runtime_config，构造默认仅在 wiring 未注入时兜底；无入口硬编码关闭，job_model_budget 尊重历史 disabled 快照）；②漏斗×恢复矩阵（model/delivery/speech/tool/operations 五漏斗的启动扫+惰性触发点逐个核对）；③后台/探针入口补录（Admin 模型探针/高德探针经 owned_admin_sdk_request——owner=首个 setup_slot=1 活跃凭证用户、缺省 BudgetDenied；mcp/google_oauth/calendar_sync/stream_operation/voice_turn 均经 operate_with_run 子 Run）；④父血缘 trace 双格式登记（operate_with_run 记 quota_origins、deliver_once 记 budget_parent_id，语义等价并存）；⑤身份核对（感知/会议 ContextVar 强制；审议/语音/探活/admin/mcp/oauth 直传确定性真实用户，§26 合规）。**修复（缺口 14，E 级）**——recover_expired_operations 全仓仅 operate_with_run 开头惰性触发，recover_incomplete_turns 启动恢复块覆盖 tool/speech/model/delivery/stale 五类、独缺 operations；崩溃后过期 operation Run 连同模型费用预留滞留到下一次任意操作才收口（感知循环禁用时可无限期滞留）。修复：启动恢复块补 recover_expired_operations，五漏斗恢复口径一致。**测试**——test_runs 新增 test_startup_recovery_expires_interrupted_operation_runs（RED→GREEN）。**验证**：架构门禁零豁免；ruff/format（2 文件）+mypy（1 文件）零错；受影响回归 8 文件 exit=0 零失败；全量 `-n 4` 29 项与 2026-12-01 冻结基线逐一一致、零新增。**限制**：未跑 PG 集成；探针身份与 B-04 缺口 7 同一决策域维持登记；父血缘 trace 双格式并存（S 登记不合并）；D-02 直接领域连接预算为下一工作包。业务提交哈希 `41db927`（已回填）。
 
 - [x] 2026-12-08 `B-04 批次 4：W 级缺口 5/6/8/9——取证修正、修复与测试钉住`：**缺口 8** 登记范围修正为仅 browser（mail/screen 分析异常只记 last_error 不计冷却，取证修正批次 1 的"mail/browser"表述）；browser _tick 新增 BudgetDenied 分支——Run 状态拒绝（用户取消/失效/预算）只记原因不进冷却。**缺口 6** operate_with_run 契约新增可选 source_id（其余调用方契约不变），observation_id 生成上提到分析前，从屏幕感知循环经 VisionAnalyzer/CapabilityScreenAnalyzer/analyze_vision/CapabilityExecution 全链路穿透至 Run contract。**缺口 5** 恢复期闭单由确定性恢复周期 Run 测试钉住（批次 3 惰性收口覆盖+本批钉住）；FocusDeliverySource 内存锁的 DB 行级替代维持登记待部署模型决策。**缺口 9** on_plan_completed 旁路与 PlanCompletionCallback 系死代码全链删除（生产 wiring 仅注册 enqueuer），test_plan_report_runs 10 项与 propose 1 项移植 enqueue_in_session+drain Job 路径。**验证**：架构门禁零豁免；ruff/format（16 文件）+mypy（9 文件）零错；受影响回归 10 文件零失败；全量 `-n 4` 确认轮 29 项与冻结基线逐一一致、零新增（首轮 test_capability_ports×1 为协议加参致测试桩签名过期已修、test_config/test_api×2 为 PG 停机，重启后归零）。**限制**：未跑 PG 集成；缺口 2/7 决策先行未动；mail/screen 冷却语义未加测试（现状正确）。业务提交哈希 `ee447ad`（已回填）。
 
