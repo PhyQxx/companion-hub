@@ -4,6 +4,18 @@
 调度器/感知循环）与逆序停机序列。原实现经闭包晚绑定读取 create_app
 局部变量；这里改为 LifespanDeps 属性读取——create_app 在 return 前
 统一灌入最终值，启动发生在装配完成后，语义等价。
+
+A-02：剩余组合根直接责任并入模块图——配置引导/内置资产/自有数据库关闭均为
+ModuleSpec；手工条件启动由 requires 边表达，build_lifespan 主体只剩
+start_all + 技能目录种子 + yield。memory-reembed 惰性读取 deps（构造期必为
+None，服务在 memory 模块启动时才由换版门控产生），修复原实现模块永不注册、
+回填任务停机不收尾的缺陷。
+
+技能目录种子刻意留在 start_all 之后串行，不进模块图：种子含 create→
+set_enabled 两步写，窗口内的并发会话回滚会清空共享连接上未提交的 INSERT
+（测试 :memory: 引擎为 StaticPool 单连接，全量负载实测复现
+skill_not_found）。注册表 requires 边无法表达"晚于全部条件注册的并行
+启动项"，故维持已验证的串行顺序。
 """
 
 from __future__ import annotations
@@ -170,15 +182,82 @@ def _core_modules(deps: LifespanDeps) -> ModuleRegistry:
         if deps.runtime_chat_service is not None:
             await deps.runtime_chat_service.drain_background_work()
 
+    async def stop_pnkx_client() -> None:
+        if deps.pnkx_life_client is not None:
+            await deps.pnkx_life_client.close()
+
+    async def stop_sso_http_client() -> None:
+        from app.api.auth_sso import close_sso_http_client
+
+        await close_sso_http_client()
+
+    async def close_owned_database() -> None:
+        if deps.owns_database and deps.runtime_database is not None:
+            await deps.runtime_database.close()
+
+    async def bootstrap_config() -> None:
+        if deps.runtime_config is None:
+            return
+        await deps.runtime_config.load()
+        apply_observability(deps.runtime_config.current.config)
+        if deps.xiaoai_materializer is not None:
+            await deps.xiaoai_materializer.write()
+
+    async def load_builtin_assets() -> None:
+        if deps.avatar_store is not None:
+            await deps.avatar_store.load_builtin_packs()
+        if deps.theme_store is not None:
+            await deps.theme_store.load_builtin_themes()
+
+    async def start_reembed() -> None:
+        # 服务在 memory 模块启动时由换版门控产生并自启动，此处幂等重入；
+        # 惰性读取依赖——注册表构造期该字段必为 None，不能在 add_service 求值。
+        if deps.embedding_backfill is not None:
+            await deps.embedding_backfill.start()
+
+    async def stop_reembed() -> None:
+        if deps.embedding_backfill is not None:
+            await deps.embedding_backfill.stop()
+
     specs = [
         ModuleSpec("skills", provides=("skill_client",), stop=close_skills),
-        ModuleSpec("memory", provides=("memory_context",), start=load_memory),
+        # 以下三个模块无启动动作，仅随逆序停机释放资源；无条件注册以稳定 requires 边
+        ModuleSpec("pnkx-client", critical=False, stop=stop_pnkx_client),
+        ModuleSpec("sso-http-client", critical=False, stop=stop_sso_http_client),
+        ModuleSpec("database", critical=False, stop=close_owned_database),
+        # A-02：组合根直接启动步骤全部模块化。配置引导 critical——装载失败中止启动，
+        # 回滚按逆序释放已启动的客户端与自有数据库连接。
+        ModuleSpec(
+            "config-bootstrap",
+            requires=("skills", "pnkx-client"),
+            critical=True,
+            start=bootstrap_config,
+        ),
+        ModuleSpec(
+            "memory",
+            requires=("config-bootstrap",),
+            provides=("memory_context",),
+            start=load_memory,
+        ),
+        ModuleSpec(
+            "builtin-assets",
+            requires=("memory",),
+            critical=True,
+            start=load_builtin_assets,
+        ),
         ModuleSpec(
             "conversation",
-            requires=("memory", "skills"),
+            requires=("memory", "skills", "builtin-assets"),
             provides=("conversation",),
             start=recover_conversation,
             stop=drain_conversation,
+        ),
+        ModuleSpec(
+            "memory-reembed",
+            requires=("memory",),
+            critical=False,
+            start=start_reembed,
+            stop=stop_reembed,
         ),
     ]
 
@@ -209,19 +288,6 @@ def _core_modules(deps: LifespanDeps) -> ModuleRegistry:
 
         specs.append(ModuleSpec(name, requires=requires, critical=critical, start=start, stop=stop))
 
-    add_service(
-        "pnkx-client", deps.pnkx_life_client, start_method=None, stop_method="close", requires=()
-    )
-
-    # SSO 回调共享连接池：无启动动作，仅随逆序关闭释放连接
-    async def stop_sso_http_client() -> None:
-        from app.api.auth_sso import close_sso_http_client
-
-        await close_sso_http_client()
-
-    specs.append(
-        ModuleSpec("sso-http-client", requires=(), critical=False, stop=stop_sso_http_client)
-    )
     add_service("home-assistant", deps.home_assistant_manager, requires=("memory",))
     add_service("mqtt", deps.mqtt_client, requires=("memory",))
     add_service("config-watcher", deps.config_watcher, critical=True)
@@ -246,13 +312,30 @@ def _core_modules(deps: LifespanDeps) -> ModuleRegistry:
     add_service("plan-completion-reports", deps.plan_completion_reporter)
     add_service("skill-audit", deps.skill_audit_scheduler)
     add_service("self-check", deps.self_check_scheduler)
-    # 嵌入版本回填（方案 A2）：仅当启动门控推迟换版时才注册；
-    # requires memory——门控在 memory 模块启动时决定是否产生该服务。
-    add_service("memory-reembed", deps.embedding_backfill, requires=("memory",))
     add_service("home-proactive", deps.home_assistant_proactive, start_method=None)
     add_service("mqtt-presence", deps.mqtt_presence_bridge, start_method=None)
     add_service("perception", deps.perception_pipeline, start_method=None)
     return ModuleRegistry(specs)
+
+
+async def seed_skill_catalog(deps: LifespanDeps) -> None:
+    """内置技能种子与写操作目录同步；必须在模块图并行启动收敛后调用。
+
+    种子的 create→set_enabled 两步写不能与并行启动项竞争（见模块 docstring）。
+    种子失败中止启动；动作目录同步失败仅告警不阻断（技能 S3 口径）。
+    """
+    if deps.skill_store is None:
+        return
+    from app.skills.conversation_memory import ensure_conversation_memory_skill
+
+    await ensure_conversation_memory_skill(deps.skill_store)
+    if deps.action_registry is not None:
+        try:
+            sync_skill_actions(deps.action_registry, await deps.skill_store.list())
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "skill write action sync failed on startup", exc_info=True
+            )
 
 
 def build_lifespan(
@@ -265,44 +348,12 @@ def build_lifespan(
         modules = _core_modules(deps)
         app.state.module_registry = modules
         try:
-            # Constructed clients need cleanup even when config loading fails.
-            await modules.start("skills")
-            if deps.pnkx_life_client is not None:
-                await modules.start("pnkx-client")
-            if deps.runtime_config is not None:
-                await deps.runtime_config.load()
-                apply_observability(deps.runtime_config.current.config)
-                if deps.xiaoai_materializer is not None:
-                    await deps.xiaoai_materializer.write()
-            await modules.start("memory")
-            if deps.home_assistant_manager is not None:
-                await modules.start("home-assistant")
-            if deps.mqtt_client is not None:
-                await modules.start("mqtt")
-            if deps.avatar_store is not None:
-                await deps.avatar_store.load_builtin_packs()
-            if deps.theme_store is not None:
-                await deps.theme_store.load_builtin_themes()
-            await modules.start("conversation")
+            # 启停顺序全部由模块图 requires 边表达：技能/pnkx 客户端先于配置引导
+            # 就绪（装载失败时回滚仍能关闭它们），自有数据库最先入栈、最后关闭。
             await modules.start_all()
-            if deps.skill_store is not None:
-                from app.skills.conversation_memory import ensure_conversation_memory_skill
-
-                await ensure_conversation_memory_skill(deps.skill_store)
-            if deps.skill_store is not None and deps.action_registry is not None:
-                # 技能 S3：启动时把已启用技能的写操作同步进动作目录
-                try:
-                    sync_skill_actions(deps.action_registry, await deps.skill_store.list())
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "skill write action sync failed on startup", exc_info=True
-                    )
+            await seed_skill_catalog(deps)
             yield
         finally:
-            try:
-                await modules.stop_all()
-            finally:
-                if deps.owns_database and deps.runtime_database is not None:
-                    await deps.runtime_database.close()
+            await modules.stop_all()
 
     return lifespan
