@@ -5,6 +5,10 @@
 docs/TASKS.md 下一批计划第 2 项）。**登记例外**：端口签名携带调用方 AsyncSession，
 因日历取消必须与日历事件变更同事务原子提交，事务归属不可拆分——按 TASKS 口径
 登记原因并调整本批范围（端口不暴露 Session 原则在此两条方法上让位原子性）。
+
+**门禁定位**：本文件不进 PURE_COGNITIVE_FLOW 清单——组合工厂兜底需懒导入
+具体存储实现（app.tasks.store），属组合点而非纯协议模块；协议签名本身仍仅
+UUID/str/datetime/dict 与 TaskMirrorView DTO，不暴露 ORM Record/Session。
 """
 
 from __future__ import annotations

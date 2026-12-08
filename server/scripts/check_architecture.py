@@ -31,6 +31,15 @@ DOMAIN_PACKAGES = frozenset(
         "commute",
         "meetings",
         "perception",
+        "home_scene",
+        "avatar",
+        "appearance",
+        "output",
+        "push",
+        "browser_awareness",
+        "mail_awareness",
+        "screen_awareness",
+        "observability",
     }
 )
 PURE_COGNITIVE_FLOW = frozenset(
@@ -69,6 +78,8 @@ PURE_COGNITIVE_FLOW = frozenset(
         "app.meetings.service_ports",
         "app.meetings.summary_core",
         "app.meetings.summary_ports",
+        "app.home_scene.models",
+        "app.output.contracts",
         "app.timeline.models",
         "app.timeline.ports",
         "app.timeline.recall",

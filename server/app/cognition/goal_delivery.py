@@ -3,6 +3,10 @@
 从 runs/delivery_sources.py 按域归还：目标投递源的状态判定、可见性围栏
 （goal_visibility L1 过滤）与到期文案都随 CognitiveGoalRecord 落在本域；
 runs 侧 deliver_once 只消费 DeliverySourceRepository 契约。
+
+**门禁定位**：投递源属承载本域记录 SQL 的 provider 实现（含 goal 可见性
+门禁查询），不进 PURE_COGNITIVE_FLOW 清单；runs 契约面（DeliverySourceRepository
+协议与 DeliverySourceSnapshot DTO）不依赖本文件之外的运行时状态。
 """
 
 import hashlib

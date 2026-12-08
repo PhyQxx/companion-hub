@@ -4,6 +4,10 @@
 完成态迁移与 goal 引用可见性围栏都随本域记录落在这里；runs 侧 deliver_once
 只消费 DeliverySourceRepository 契约。报告源引用的目标可见性经 cognition 的
 GoalSourceGatePort 协议核对（消费方默认装配 CognitionGoalGate）。
+
+**门禁定位**：投递源属承载本域记录 SQL 的 provider 实现，不进
+PURE_COGNITIVE_FLOW 清单；runs 契约面（DeliverySourceRepository 协议与
+DeliverySourceSnapshot DTO）不依赖本文件之外的运行时状态。
 """
 
 import hashlib
