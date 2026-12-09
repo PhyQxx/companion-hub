@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDraftGuard } from "../composables/useDraftGuard";
+import PageHeader from "../components/ui/PageHeader.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage } from "element-plus";
@@ -152,12 +154,20 @@ async function fetchDevices() {
   }
 }
 
+const savedInput = ref("");
+const readInput = () => JSON.stringify({ xiaoai: xiaoai.value });
+const { dirty, markSaved, confirmDiscard } = useDraftGuard(readInput, () => {
+  const restored = JSON.parse(savedInput.value); xiaoai.value = restored.xiaoai;
+}, to => to.path === "/admin/integrations" && to.query.tab === "xiaoai");
+function rememberDraft() { savedInput.value = readInput(); markSaved(); }
+async function discardDraft() { await confirmDiscard(false); }
 async function load() {
   loading.value = true;
   try {
     allEntities.value = loadCachedEntities();
     current.value = await api.request<{ version: number; config: HubConfig }>("/api/v1/admin/config/current");
     xiaoai.value = clonePlain(current.value.config.integrations?.xiaoai ?? defaultXiaoAi());
+    rememberDraft();
   } catch (error) {
     emit("status", error instanceof Error ? error.message : "小爱网关配置加载失败", true);
   } finally {
@@ -166,6 +176,7 @@ async function load() {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!xiaoai.value || !current.value) return;
   if (xiaoai.value.enabled) {
     const required = [xiaoai.value.xiaomi_user_id, xiaoai.value.speaker_name, xiaoai.value.owner_user_id, xiaoai.value.gateway_token_secret_value ?? xiaoai.value.gateway_token_secret_ref];
@@ -183,6 +194,7 @@ async function save() {
       method: "PUT",
       body: JSON.stringify(config),
     });
+    rememberDraft();
     emit("status", `小爱网关配置已保存，配置版本 ${current.value.version}`);
     ElMessage.success("保存成功，已即时生效");
   } catch (error) {
@@ -196,19 +208,15 @@ onMounted(load);
 </script>
 
 <template>
-  <section v-loading="loading" class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">集成与连接 · XIAOAI</div>
-        <h2>小爱音箱网关</h2>
-        <p>把小爱音箱当作文字终端：命中触发前缀的识别文本送到 Hub 回复。小米凭据不进 Hub 进程日志，账号、音箱和密钥由配置中心保存。</p>
-      </div>
-      <div class="hero-actions">
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader>
+      <template #description>把小爱音箱当作文字终端：命中触发前缀的识别文本送到 Hub 回复。小米凭据不进 Hub 进程日志，账号、音箱和密钥由配置中心保存。</template>
+      <template #actions><div class="hero-actions">
         <el-button :loading="fetchingDevices" @click="fetchDevices">刷新音箱列表</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存并生效</el-button>
+        <el-tag v-if="dirty" type="warning" effect="plain">有未保存修改</el-tag><el-button v-if="dirty" :disabled="saving" @click="discardDraft">放弃修改</el-button><el-button type="primary" :disabled="!dirty" :loading="saving" @click="save">保存并生效</el-button>
         <el-switch v-if="xiaoai" v-model="xiaoai.enabled" active-text="启用" />
-      </div>
-    </div>
+      </div></template>
+    </PageHeader>
 
     <div v-if="xiaoai" class="panel">
       <div class="form-grid">
@@ -231,12 +239,7 @@ onMounted(load);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero-actions { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p, .panel-note { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
 .panel-note { margin: 0; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 14px; }
 .form-grid label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
 .form-grid .wide { grid-column: 1 / -1; }

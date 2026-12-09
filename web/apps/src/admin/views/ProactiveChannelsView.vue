@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDraftGuard } from "../composables/useDraftGuard";
+import PageHeader from "../components/ui/PageHeader.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage } from "element-plus";
@@ -94,11 +96,19 @@ function normalize(value?: ProactiveOutputConfig): ProactiveOutputConfig {
   };
 }
 
+const savedInput = ref("");
+const readInput = () => JSON.stringify({ draft: draft.value });
+const { dirty, markSaved, confirmDiscard } = useDraftGuard(readInput, () => {
+  const restored = JSON.parse(savedInput.value); draft.value = restored.draft;
+}, to => to.path === "/admin/perception" && to.query.tab === "channels");
+function rememberDraft() { savedInput.value = readInput(); markSaved(); }
+async function discardDraft() { await confirmDiscard(false); }
 async function load() {
   loading.value = true;
   try {
     current.value = await api.request<CurrentConfig>("/api/v1/admin/config/current");
     draft.value = normalize(current.value.config.proactive_output);
+    rememberDraft();
   } catch (error) {
     emit("status", error instanceof Error ? error.message : "主动通道配置加载失败", true);
   } finally {
@@ -107,6 +117,7 @@ async function load() {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!current.value || !draft.value) return;
   if (draft.value.enabled && enabledCount.value === 0) {
     ElMessage.warning("总开关启用时至少需要开启一个通道");
@@ -121,6 +132,7 @@ async function save() {
       body: JSON.stringify(config),
     });
     draft.value = normalize(current.value.config.proactive_output);
+    rememberDraft();
     emit("status", `主动输出配置已保存，配置版本 ${current.value.version}`);
     ElMessage.success("保存成功，已即时生效");
   } catch (error) {
@@ -149,18 +161,14 @@ onMounted(load);
 </script>
 
 <template>
-  <section v-loading="loading" class="channels-workspace">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">设备与授权 · 主动输出</div>
-        <h2>主动推送通道</h2>
-        <p>只有已启用、隐私允许且真实在线的通道会被选择；关闭通道会即时生效。</p>
-      </div>
-      <div class="actions">
+  <section v-loading="loading" class="channels-workspace admin-page">
+    <PageHeader>
+      <template #description>只有已启用、隐私允许且真实在线的通道会被选择；关闭通道会即时生效。</template>
+      <template #actions><div class="actions">
         <el-button :loading="testing" @click="testDelivery">测试当前策略</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存并生效</el-button>
-      </div>
-    </div>
+        <el-tag v-if="dirty" type="warning" effect="plain">有未保存修改</el-tag><el-button v-if="dirty" :disabled="saving" @click="discardDraft">放弃修改</el-button><el-button type="primary" :disabled="!dirty" :loading="saving" @click="save">保存并生效</el-button>
+      </div></template>
+    </PageHeader>
 
     <template v-if="draft">
       <div class="panel global-policy">

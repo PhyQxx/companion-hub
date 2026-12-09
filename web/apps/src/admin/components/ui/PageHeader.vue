@@ -1,37 +1,19 @@
 <script setup lang="ts">
-// 页头：视图内标题（h2）+ 可选描述 + 右侧操作区。
-// 约定：顶栏 h1 已是模块名，视图内不再重复模块名，只写当前 Tab / 分区名。
-defineProps<{
-  title: string;
-  description?: string;
-}>();
+import { onActivated, onDeactivated, onMounted, ref } from "vue";
+// 共用 Tab 行右侧的操作区；缓存页面停用时移除按钮，避免跨页残留。
+defineProps<{ title?: string; description?: string }>();
+const active = ref(false);
+onMounted(() => { active.value = true; });
+onActivated(() => { active.value = true; });
+onDeactivated(() => { active.value = false; });
 </script>
-
 <template>
-  <header class="page-header">
-    <div class="page-header-text">
-      <h2>{{ title }}</h2>
-      <p v-if="description">{{ description }}</p>
-    </div>
-    <div v-if="$slots.actions" class="page-header-actions">
-      <slot name="actions" />
-    </div>
-  </header>
+  <Teleport v-if="active && $slots.actions" to="#module-tab-actions">
+    <div class="page-header-actions"><slot name="actions" /></div>
+  </Teleport>
 </template>
-
 <style scoped>
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4, 16px);
-  flex-wrap: wrap;
-}
-.page-header-text { display: grid; gap: var(--space-1, 4px); min-width: 0; }
-h2 { margin: 0; font-size: var(--font-h3, 18px); line-height: 1.3; }
-p { margin: 0; color: var(--muted); font-size: var(--font-body-sm, 12px); line-height: 1.6; }
-.page-header-actions { display: flex; align-items: center; gap: var(--space-2, 8px); flex: none; }
-@media (max-width: 768px) {
-  .page-header-actions { width: 100%; justify-content: flex-start; }
-}
+.page-header-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+.page-header-actions :deep(.hero-actions), .page-header-actions :deep(.head-actions),
+.page-header-actions :deep(.actions), .page-header-actions :deep(.tabs-actions) { display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-width:0; }
 </style>

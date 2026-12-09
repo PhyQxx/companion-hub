@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onActivated, onDeactivated, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { AdminApi } from "@aria/shared";
@@ -254,24 +257,20 @@ onDeactivated(() => {
 </script>
 
 <template>
-  <section class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">屏幕感知 · SCREEN AWARENESS</div>
-        <h2>周期屏幕观察</h2>
-        <p>
+  <section class="content admin-page">
+    <PageHeader>
+      <template #description>
           中枢按配置间隔截取各显示器，画面变化时用视觉模型生成摘要；全量进时间线，显著内容升级长期记忆并可主动发起话题。
           原图即焚不落盘；设备端 TCC / 锁屏 / 隐私暂停随时可停。
-        </p>
-      </div>
-      <div class="hero-actions">
+        </template>
+      <template #actions><div class="hero-actions">
         <el-radio-group :model-value="section" size="small" @change="switchSection">
           <el-radio-button value="status">运行状态</el-radio-button>
           <el-radio-button value="records">观察记录</el-radio-button>
         </el-radio-group>
         <el-button :loading="loading || deviceLoading" @click="refresh">刷新</el-button>
-      </div>
-    </div>
+      </div></template>
+    </PageHeader>
 
     <template v-if="section === 'status'">
     <div class="stats">
@@ -319,14 +318,14 @@ onDeactivated(() => {
       <div class="panel-head">
         <div><h2>各显示器状态</h2><p>上次 tick：{{ fmt(status?.last_tick_at ?? null) }}</p></div>
       </div>
-      <el-table v-loading="loading" :data="status?.display_states ?? []" empty-text="尚未采集（等待首个周期或开关未开启）" style="width:100%">
+      <DataTable v-loading="loading" :data="status?.display_states ?? []" empty-text="尚未采集（等待首个周期或开关未开启）" style="width:100%">
         <el-table-column label="显示器" width="90"><template #default="{ row }">{{ row.display }}</template></el-table-column>
         <el-table-column label="画面哈希" width="170"><template #default="{ row }"><code>{{ row.last_hash ?? "—" }}</code></template></el-table-column>
         <el-table-column label="最近分析" width="170"><template #default="{ row }">{{ fmt(row.last_analyzed_at) }}</template></el-table-column>
         <el-table-column label="最近摘要" min-width="300"><template #default="{ row }">{{ row.last_summary ?? "—" }}</template></el-table-column>
         <el-table-column label="连续失败" width="100"><template #default="{ row }">{{ row.consecutive_failures }}</template></el-table-column>
         <el-table-column label="冷却至" width="170"><template #default="{ row }">{{ fmt(row.cooldown_until) }}</template></el-table-column>
-      </el-table>
+      </DataTable>
     </div>
     </template>
 
@@ -336,14 +335,14 @@ onDeactivated(() => {
         <div><h2>观察记录</h2><p>屏幕观察摘要（来源：时间线 screen.observed）。</p></div>
         <el-button size="small" :loading="observationLoading" @click="loadObservations">刷新本页</el-button>
       </div>
-      <el-table v-loading="observationLoading" :data="observations" empty-text="还没有观察记录" style="width:100%">
+      <DataTable v-loading="observationLoading" :data="observations" empty-text="还没有观察记录" style="width:100%">
         <el-table-column label="时间" width="170"><template #default="{ row }">{{ fmt(row.occurred_at) }}</template></el-table-column>
         <el-table-column label="屏" width="70"><template #default="{ row }">{{ row.display }}</template></el-table-column>
         <el-table-column label="摘要" min-width="420"><template #default="{ row }">{{ row.summary }}</template></el-table-column>
         <el-table-column label="重要度" width="90"><template #default="{ row }">{{ row.importance.toFixed(2) }}</template></el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="observationPage"
           v-model:page-size="observationPageSize"
           :total="observationTotal"
@@ -362,13 +361,8 @@ onDeactivated(() => {
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
-.hero h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stats article { display: grid; gap: 4px; padding: 15px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.stats article { display: grid; gap: 4px; padding: 15px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .switch-stat > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .display-stat :deep(.el-select) { width: 100%; margin: 4px 0; }
 .stats span, small { color: var(--muted); font-size: 11px; }

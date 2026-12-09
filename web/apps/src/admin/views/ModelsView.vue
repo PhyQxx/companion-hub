@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, inject, onActivated, onDeactivated, onMounted, ref, watch } from "vue";
+import { useDraftGuard } from "../composables/useDraftGuard";
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import { computed, inject, onActivated, onMounted, ref, watch } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage } from "element-plus";
 import { useRoute } from "vue-router";
@@ -981,16 +984,32 @@ function syncFromDraftJson() {
   }
 }
 
+function discardChanges() {
+  draft.value = hubConfigToDraft(current.value?.config);
+  syncDraftJson();
+}
+const { dirty, markSaved, confirmDiscard } = useDraftGuard(
+  () => JSON.stringify({ draft: draft.value, json: draftJson.value }),
+  discardChanges,
+  to => to.path === "/admin/models" && ["services", "routing", "tools", "voice"].includes(String(to.query.tab ?? "services")),
+);
+async function resetChanges() { await confirmDiscard(false); }
+const loadError = ref("");
+const loadingConfig = ref(false);
 async function load() {
+  loadingConfig.value = true;
+  loadError.value = "";
   const config = await withToastStatus(
     () => api.request<typeof current.value>("/api/v1/admin/config/current"),
-    (message) => emit("status", message, true),
+    (message) => { loadError.value = message; },
     "加载失败",
   );
+  loadingConfig.value = false;
   if (config === null) return;
   current.value = config;
   draft.value = hubConfigToDraft(config?.config);
   syncDraftJson();
+  markSaved();
 }
 
 const TOKEN_PATTERN = /^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$/;
@@ -1222,33 +1241,34 @@ async function saveConfig() {
   current.value = saved;
   draft.value = hubConfigToDraft(saved?.config);
   syncDraftJson();
+  markSaved();
   const message = "配置已保存并生效";
   emit("status", message);
   ElMessage.success(message);
 }
 
-// KeepAlive 缓存页面时，Teleport 内容需要随激活状态显式移除。
-const pageActive = ref(false);
-onDeactivated(() => { pageActive.value = false; });
 onMounted(load);
 // 每次进入模型模块时刷新 SenseAudio 音色目录（新克隆的音色会出现在语音服务下拉里）
 onActivated(() => {
-  pageActive.value = true;
   void loadSenseaudioVoices();
 });
 </script>
 
 <template>
-  <section v-if="current" class="models-page">
-    <Teleport v-if="pageActive" to="#module-tab-actions">
+  <section class="models-page admin-page" v-loading="loadingConfig">
+    <PageHeader>
+      <template v-if="current" #actions>
       <div class="tabs-actions">
         <div class="tab-meta"><span>配置哈希</span><code>{{ current.content_hash.slice(0, 12) }}</code></div>
-        <div class="tab-meta"><span>状态</span><strong class="live-status">● 已生效</strong></div>
+        <div class="tab-meta"><span>状态</span><strong class="live-status">{{ dirty ? "有未保存修改" : "已生效" }}</strong></div>
         <el-button plain @click="syncDraftJson(); editMode = editMode === 'json' ? 'visual' : 'json'">{{ editMode === 'json' ? '返回可视化' : '配置 JSON' }}</el-button>
-        <el-button @click="load">重置全部修改</el-button>
-        <el-button type="primary" :loading="busy" @click="saveConfig">保存并生效</el-button>
+        <el-button :disabled="!dirty || busy" @click="resetChanges">放弃修改</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!dirty" @click="saveConfig">保存全部配置并生效</el-button>
       </div>
-    </Teleport>
+      </template>
+    </PageHeader>
+    <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon><el-button @click="load">重试</el-button></el-alert>
+    <template v-if="current">
 
     <div class="summary-grid">
       <article><span class="summary-icon">▱</span><div><small>启用模型</small><strong>{{ enabledModelCount }} 个</strong></div><b>运行中</b></article>
@@ -1362,7 +1382,7 @@ onActivated(() => {
               <span>{{ amapTestResult.message }}</span>
               <span class="latency">{{ amapTestResult.latency_ms.toFixed(0) }}ms</span>
             </div>
-            <el-table :data="amapTestResult.steps" size="small" class="mt-8">
+            <DataTable :data="amapTestResult.steps" size="small" class="mt-8">
               <el-table-column prop="name" label="检查项" width="120">
                 <template #default="{ row }">
                   <span :class="row.ok ? 'step-ok' : 'step-fail'">
@@ -1375,7 +1395,7 @@ onActivated(() => {
               <el-table-column prop="latency_ms" label="耗时" width="100">
                 <template #default="{ row }">{{ row.latency_ms.toFixed(0) }}ms</template>
               </el-table-column>
-            </el-table>
+            </DataTable>
           </div>
         </div>
 
@@ -1775,6 +1795,7 @@ onActivated(() => {
       </el-tab-pane>
       </el-tabs>
     </div>
+    </template>
   </section>
 </template>
 
@@ -1782,7 +1803,7 @@ onActivated(() => {
 .models-page { --ink:var(--text); --sub:var(--muted); --border:var(--line); --surface:var(--panel); --soft:var(--panel2); --brand:var(--accent); --brand-soft:var(--accent-soft); --green:var(--success); color:var(--ink); background:var(--bg); min-height:0; height:100%; box-sizing:border-box; padding:16px 22px 0; display:flex; flex-direction:column; gap:14px; overflow:hidden; }
 .tabs-with-actions { display:flex; align-items:stretch; gap:12px; flex:1; min-height:0; overflow:hidden; }
 .tabs-with-actions .main-tabs { flex:1; min-width:0; }
-.tabs-actions { display:flex; align-items:center; gap:12px; white-space:nowrap; }
+.tabs-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .tab-meta { display:grid; gap:5px; min-width:100px; }
 .tab-meta span { color:var(--sub); font-size:11px; }
 .tab-meta strong,.tab-meta code { color:var(--ink); font-size:13px; }
@@ -1928,4 +1949,15 @@ onActivated(() => {
   .form-grid.two,.form-grid.three,.route-card { grid-template-columns:1fr; }
   .route-card .field:last-child { grid-column:auto; }
 }
+/* 内容随页面滚动，避免窄屏页头挤占固定高度后截断编辑器。模型列表独立限高。 */
+.models-page { height:auto; overflow:visible; }
+.tabs-with-actions, .main-tabs { flex:none; overflow:visible; }
+.main-tabs :deep(.el-tabs__content), .main-tabs :deep(.scroll-pane), .main-tabs :deep(.model-services-pane) { height:auto; overflow:visible; }
+.main-tabs :deep(.el-tab-pane) { flex:none; }
+.workspace-card { height:auto; min-height:560px; margin-top:16px; }
+.editor { height:auto; display:block; }
+.section-tabs { height:auto; display:block; }
+.section-tabs :deep(.el-tabs__content) { overflow:visible; }
+.model-list { max-height:640px; }
+.json-card { min-height:400px; }
 </style>

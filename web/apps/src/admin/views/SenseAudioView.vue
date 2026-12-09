@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { inject, onActivated, onBeforeUnmount, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage } from "element-plus";
@@ -337,15 +340,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">声音管理 · SENSEAUDIO</div>
-        <h2>音色库与试听合成</h2>
-        <p>Hub 代理 SenseAudio 开放平台：浏览可用音色、按文本合成试听、回看语音识别历史。API Key 只保存在服务端配置中心。</p>
-      </div>
-      <el-button :loading="saving" @click="loadStatus">刷新</el-button>
-    </div>
+  <section class="content admin-page">
+    <PageHeader>
+      <template #description>Hub 代理 SenseAudio 开放平台：浏览可用音色、按文本合成试听、回看语音识别历史。API Key 只保存在服务端配置中心。</template>
+      <template #actions><el-button :loading="saving" @click="loadStatus">刷新</el-button></template>
+    </PageHeader>
 
     <div class="panel">
       <div class="panel-head">
@@ -403,7 +402,7 @@ onBeforeUnmount(() => {
           <el-button :loading="voicesLoading" @click="loadVoices">加载</el-button>
         </div>
       </div>
-      <el-table v-loading="voicesLoading" :data="filteredVoices()" empty-text="点击「加载」拉取音色目录" max-height="420">
+      <DataTable v-loading="voicesLoading" :data="filteredVoices()" empty-text="点击「加载」拉取音色目录" max-height="420">
         <el-table-column label="分类" width="110">
           <template #default="{ row }">
             <el-tag size="small" :type="row.category === 'system' ? 'primary' : row.category === 'voice_clone' ? 'success' : 'warning'">
@@ -433,7 +432,7 @@ onBeforeUnmount(() => {
             <el-button size="small" type="primary" link @click="useVoice(row as VoiceItem)">试听</el-button>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
 
     <div class="panel">
@@ -521,7 +520,7 @@ onBeforeUnmount(() => {
           <el-button :loading="recordsLoading" @click="recordsPage = 1; loadRecords()">查询</el-button>
         </div>
       </div>
-      <el-table v-loading="recordsLoading" :data="records" empty-text="暂无识别记录">
+      <DataTable v-loading="recordsLoading" :data="records" empty-text="暂无识别记录">
         <el-table-column label="开始" width="170"><template #default="{ row }">{{ fmtTime(row.session_start) }}</template></el-table-column>
         <el-table-column label="结束" width="170"><template #default="{ row }">{{ fmtTime(row.session_end) }}</template></el-table-column>
         <el-table-column label="会话" min-width="170">
@@ -535,9 +534,9 @@ onBeforeUnmount(() => {
             <span v-else>—</span>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="recordsPage"
           v-model:page-size="recordsPageSize"
           :total="recordsTotal"
@@ -555,10 +554,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p, .panel-head p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
 .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }

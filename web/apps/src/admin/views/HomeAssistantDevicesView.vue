@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onMounted, ref, watch } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -579,11 +582,11 @@ onMounted(load);
 </script>
 
 <template>
-  <section v-loading="loading" class="ha-workspace">
-    <div class="hero panel">
-      <div><div class="eyebrow">感知与守护 · Home Assistant</div><h2>HA 连接与实体授权</h2><p>连接参数、实体发现、读取、历史、控制、确认和主动感知统一在此管理。未授权能力默认拒绝。</p></div>
-      <div class="actions"><el-button :loading="fetchingAll" @click="() => fetchAllEntities()">刷新设备列表</el-button><el-button type="primary" :loading="saving" @click="save">保存并生效</el-button></div>
-    </div>
+  <section v-loading="loading" class="ha-workspace admin-page">
+    <PageHeader>
+      <template #description>连接参数、实体发现、读取、历史、控制、确认和主动感知统一在此管理。未授权能力默认拒绝。</template>
+      <template #actions><div class="actions"><el-button :loading="fetchingAll" @click="() => fetchAllEntities()">刷新设备列表</el-button><el-button type="primary" :loading="saving" @click="save">保存并生效</el-button></div></template>
+    </PageHeader>
 
     <template v-if="ha">
       <div class="panel connection-config">
@@ -629,7 +632,7 @@ onMounted(load);
             <el-option v-for="domain in domainOptions" :key="domain" :label="domain" :value="domain" />
           </el-select>
         </div>
-        <el-table :data="pagedEntities" row-key="entity_id" max-height="480" @selection-change="(rows: any) => selected = rows.map((row: EntityDetail) => row.entity_id)">
+        <DataTable :data="pagedEntities" row-key="entity_id" max-height="480" @selection-change="(rows: any) => selected = rows.map((row: EntityDetail) => row.entity_id)">
           <el-table-column type="selection" width="48" reserve-selection />
           <el-table-column label="名称" min-width="180">
             <template #default="{ row }">
@@ -656,9 +659,9 @@ onMounted(load);
             </template>
           </el-table-column>
           <el-table-column prop="state" label="状态" width="100" />
-        </el-table>
+        </DataTable>
         <div class="pager">
-          <el-pagination
+          <TablePagination
             v-model:current-page="page"
             v-model:page-size="pageSize"
             :total="filteredEntities.length"

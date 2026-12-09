@@ -69,3 +69,68 @@
 #app:has(.admin-shell) {
   height: 100dvh;
 }
+
+/* 后台内容模板。仅作用于后台，业务预览/终端内部保持自己的布局。 */
+.admin-shell { --font-body:14px; --font-caption:12px; --font-overline:12px; font-size:14px; }
+.admin-shell .module-tabs { display:flex; gap:4px; min-width:0; max-width:100%; overflow-x:auto; padding:4px; border:1px solid var(--line); border-radius:12px; background:var(--panel); scrollbar-width:thin; }
+.admin-shell .module-tabs button { flex:none; min-height:36px; border:0; border-radius:8px; padding:0 16px; color:var(--muted); background:transparent; white-space:nowrap; }
+.admin-shell .module-tabs button:hover { background:var(--panel2); color:var(--text); }
+.admin-shell .module-tabs button.active { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+.admin-shell .admin-page { min-width:0; padding:24px; overflow:visible; }
+.admin-shell .admin-page:not(.models-page) { height:auto; }
+.admin-shell .admin-page .panel,
+.admin-shell .admin-page .el-card,
+.admin-shell .admin-page .global-card,
+.admin-shell .admin-page .workspace-card { border-radius:12px; border-color:var(--line); background:var(--panel); box-shadow:none; min-width:0; }
+.admin-shell .admin-page .panel { padding:20px; }
+.admin-shell .admin-page .panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+.admin-shell .admin-page .panel h2 { margin:0; font-size:16px; line-height:1.5; }
+.admin-shell .admin-page .panel p { color:var(--muted); line-height:1.6; }
+.admin-shell .admin-page .toolbar { gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+.admin-shell .admin-page .filters { gap:12px; flex-wrap:wrap; align-items:center; }
+.admin-shell .admin-page .stats,
+.admin-shell .admin-page .stats-row,
+.admin-shell .admin-page .summary-grid { gap:16px; margin-bottom:16px; }
+.admin-shell .admin-page .stat-card,
+.admin-shell .admin-page .summary-grid article { padding:16px 20px; border-radius:12px; box-shadow:none; }
+.admin-shell .admin-page .form-grid { gap:16px; }
+.admin-shell .admin-page .form-grid > label { min-width:0; display:grid; gap:8px; align-content:start; font-size:14px; }
+.admin-shell .admin-page .form-grid > label > span { color:var(--text); font-size:14px; }
+.admin-shell .admin-page .form-grid .el-select { width:100%; }
+.admin-shell .admin-data-table { --el-table-header-bg-color:var(--panel2); --el-table-row-hover-bg-color:var(--panel2); border:1px solid var(--line); border-radius:12px; font-size:14px; width:100%; }
+.admin-shell .admin-data-table .el-table__header th.el-table__cell { height:44px; color:var(--muted); font-weight:600; }
+.admin-shell .admin-data-table .el-table__body td.el-table__cell { height:48px; padding:8px 0; }
+.admin-shell .admin-data-table .admin-data-table .el-table__body td.el-table__cell { height:40px; }
+.admin-shell .admin-pagination { display:flex; justify-content:flex-end; padding:16px 0; min-width:0; }
+.admin-shell .admin-page .pager { padding:0; margin-top:0; }
+.admin-shell .page-error { margin-bottom:16px; }
+.admin-shell .page-error .el-button { margin-left:12px; }
+.admin-shell .admin-page > .content { padding:0; }
+.admin-shell .admin-page .section-bar { padding:0 0 16px; }
+@media (max-width:1024px) {
+  .admin-shell .admin-page .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .admin-shell .admin-page .panel-head .head-actions { flex-wrap:wrap; }
+}
+@media (max-width:768px) {
+  .admin-shell .admin-page { padding:16px; }
+  .admin-shell .admin-page .panel { padding:16px; }
+  .admin-shell .admin-page .form-grid { grid-template-columns:minmax(0,1fr); }
+  .admin-shell .admin-page .filters { display:flex; flex-direction:column; align-items:stretch; }
+  .admin-shell .admin-page .filters > * { width:100%; min-width:0; }
+  .admin-shell .admin-page .stats,
+  .admin-shell .admin-page .summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .admin-shell .module-tabs button { min-height:44px; }
+  .admin-shell .el-dialog { --el-dialog-width:calc(100vw - 32px); }
+}
+@media (max-width:768px) {
+  .admin-shell .el-button:not(.is-link), .admin-shell .el-input__wrapper,
+  .admin-shell .el-select__wrapper { min-height:40px; }
+  .admin-shell .admin-page .head-actions, .admin-shell .admin-page .tabs-actions { flex-wrap:wrap; min-width:0; }
+}
+
+/* 顶部按钮与模块 Tab 共用一行，不在内容区重复占行。 */
+.admin-shell .module-tab-actions .el-button:not(.is-link) { min-height:36px; }
+.admin-shell .module-tab-actions .current-card { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:0; border:0; background:transparent; }
+@media (max-width:768px) {
+  .admin-shell .module-tab-actions .page-header-actions { justify-content:flex-start; }
+}

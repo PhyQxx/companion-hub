@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -79,9 +81,7 @@ onMounted(refresh);
 
 <template>
   <section v-loading="loading" class="content">
-    <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
-    </div>
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
 
     <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="load-error" />
     <el-empty v-if="!errorText && !stats && !loading" description="暂无活跃记忆" />
@@ -122,7 +122,7 @@ onMounted(refresh);
           <el-tag type="warning" size="small">{{ lowConfidence.length }} 条</el-tag>
         </div>
       </template>
-      <el-table :data="lowConfidence" size="small">
+      <DataTable :data="lowConfidence" size="small">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="type" label="类型" width="90">
           <template #default="{ row }">
@@ -147,7 +147,7 @@ onMounted(refresh);
             {{ new Date(row.created_at).toLocaleString() }}
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </el-card>
   </section>
 </template>

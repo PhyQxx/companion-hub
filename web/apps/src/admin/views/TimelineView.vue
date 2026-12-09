@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -201,14 +204,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="content">
-    <div class="intro panel">
-      <div>
-        <h2>历史时间线</h2>
-        <p class="hint">这里查看“过去发生过什么”。长期稳定事实请到记忆库管理；Timeline 只保存可回溯索引，Source 才是原始证据。</p>
-      </div>
-      <el-tag type="info">Timeline → Source</el-tag>
-    </div>
+  <section class="content admin-page">
+    <PageHeader description="按时间检索重要事件，查看来源证据；长期稳定事实请到记忆库管理。" />
+
 
     <div class="panel">
       <div class="panel-head">
@@ -256,7 +254,7 @@ onMounted(async () => {
     </div>
 
     <div class="panel timeline-panel">
-      <el-table v-loading="loading" :data="events" empty-text="没有匹配的历史事件" style="width:100%">
+      <DataTable v-loading="loading" :data="events" empty-text="没有匹配的历史事件" style="width:100%">
         <el-table-column label="发生时间" min-width="170">
           <template #default="{ row }">{{ fmt(row.occurred_at) }}</template>
         </el-table-column>
@@ -282,9 +280,9 @@ onMounted(async () => {
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }"><el-button size="small" @click="showDetail(row as TimelineItem)">证据</el-button></template>
         </el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="page"
           v-model:page-size="limit"
           :total="total"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { inject, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { AdminApi } from "@aria/shared";
@@ -735,24 +737,20 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
     <template v-if="mode === 'library'">
-      <div class="hero panel">
-        <div>
-          <div class="eyebrow">技能中心 · 技能库</div>
-          <h2>技能库</h2>
-          <p>上传包含 SKILL.md 的 ZIP。只读 API 在技能和对应连接启用后可由聊天匹配使用。</p>
-        </div>
-        <div class="hero-actions">
+      <PageHeader>
+        <template #description>上传包含 SKILL.md 的 ZIP。只读 API 在技能和对应连接启用后可由聊天匹配使用。</template>
+        <template #actions><div class="hero-actions">
           <el-button :loading="busy" @click="reload">刷新</el-button>
           <el-button type="primary" :loading="busy" @click="zipInput?.click()">上传 ZIP</el-button>
           <input ref="zipInput" type="file" accept=".zip,application/zip" class="hidden-input" @change="upload" />
-        </div>
-      </div>
+        </div></template>
+      </PageHeader>
       <div class="library-layout">
         <div class="panel">
           <div class="panel-head"><div><h2>全部技能</h2><p>点击技能查看详情、契约与运行记录。</p></div></div>
-          <el-table v-loading="busy" :data="items" empty-text="还没有技能" highlight-current-row style="width:100%" @row-click="(row: SkillItem) => selectItem(row)">
+          <DataTable v-loading="busy" :data="items" empty-text="还没有技能" highlight-current-row style="width:100%" @row-click="(row: SkillItem) => selectItem(row)">
             <el-table-column prop="name" label="名称" min-width="130" />
             <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
             <el-table-column label="状态" width="100">
@@ -764,7 +762,7 @@ onUnmounted(() => {
               <template #default="{ row }">{{ connectionStatus(row as SkillItem) }}</template>
             </el-table-column>
             <el-table-column prop="version" label="版本" width="70" />
-          </el-table>
+          </DataTable>
         </div>
         <div v-if="selected" class="panel">
           <div class="panel-head">
@@ -793,7 +791,7 @@ onUnmounted(() => {
           </div>
           <div>
             <h3>API 操作</h3>
-            <el-table v-if="selected.api" :data="selected.api.operations" empty-text="没有登记操作" style="width:100%">
+            <DataTable v-if="selected.api" :data="selected.api.operations" empty-text="没有登记操作" style="width:100%">
               <el-table-column prop="name" label="操作" min-width="120" />
               <el-table-column label="方法与路径" min-width="170">
                 <template #default="{ row }"><code>{{ row.method }} {{ row.path }}</code></template>
@@ -803,7 +801,7 @@ onUnmounted(() => {
                   <small>{{ row.description }} · {{ row.risk === "read" ? (selected.api?.connection === "pnkx" ? "PNKX 只读可执行" : "需启用对应 API 连接并配置路径") : "写入 · A2 确认后经连接写白名单执行" }}</small>
                 </template>
               </el-table-column>
-            </el-table>
+            </DataTable>
             <el-empty v-else description="此技能没有声明式 API" :image-size="60" />
           </div>
           <div v-if="sourceMarkdown">
@@ -822,7 +820,7 @@ onUnmounted(() => {
           </div>
           <div>
             <h3>版本历史</h3>
-            <el-table :data="versions" empty-text="暂无版本记录" style="width:100%">
+            <DataTable :data="versions" empty-text="暂无版本记录" style="width:100%">
               <el-table-column prop="version" label="版本" width="70" />
               <el-table-column label="创建时间" min-width="160">
                 <template #default="{ row }">{{ fmt(row.created_at) }}</template>
@@ -833,7 +831,7 @@ onUnmounted(() => {
                   <el-button v-else size="small" :disabled="selected.enabled || busy" @click="rollback(row.version)">恢复此版本</el-button>
                 </template>
               </el-table-column>
-            </el-table>
+            </DataTable>
           </div>
           <div>
             <div class="panel-head">
@@ -841,7 +839,7 @@ onUnmounted(() => {
               <el-button size="small" :loading="runsLoading" @click="loadRuns(selected.id)">刷新记录</el-button>
             </div>
             <p class="hint">仅保存版本、操作、结果、错误码和耗时；不保存参数或 API 响应。</p>
-            <el-table v-loading="runsLoading" :data="runs" empty-text="暂无运行记录" style="width:100%">
+            <DataTable v-loading="runsLoading" :data="runs" empty-text="暂无运行记录" style="width:100%">
               <el-table-column label="时间" min-width="150">
                 <template #default="{ row }">{{ fmt(row.created_at) }}</template>
               </el-table-column>
@@ -859,7 +857,7 @@ onUnmounted(() => {
               <el-table-column label="耗时" width="90">
                 <template #default="{ row }">{{ Math.round(row.latency_ms) }} ms</template>
               </el-table-column>
-            </el-table>
+            </DataTable>
           </div>
         </div>
         <div v-else class="panel">
@@ -869,19 +867,15 @@ onUnmounted(() => {
     </template>
 
     <template v-else-if="mode === 'create'">
-      <div class="hero panel">
-        <div>
-          <div class="eyebrow">技能中心 · 创建技能</div>
-          <h2>创建技能</h2>
-          <p>手动编写说明与声明式 API 契约，或从 API/使用文档智能生成可审核草稿；生成路径来自文档逐字校验。保存后默认停用。</p>
-        </div>
-        <div class="hero-actions">
+      <PageHeader>
+        <template #description>手动编写说明与声明式 API 契约，或从 API/使用文档智能生成可审核草稿；生成路径来自文档逐字校验。保存后默认停用。</template>
+        <template #actions><div class="hero-actions">
           <el-radio-group v-model="createMode">
             <el-radio-button value="manual">手动编写</el-radio-button>
             <el-radio-button value="generate">文档生成</el-radio-button>
           </el-radio-group>
-        </div>
-      </div>
+        </div></template>
+      </PageHeader>
       <template v-if="createMode === 'manual'">
         <div class="panel">
           <div class="panel-head"><div><h2>技能草稿</h2><p>保存后默认停用，可在技能库中检查并启用。</p></div></div>
@@ -932,20 +926,16 @@ onUnmounted(() => {
     </template>
 
     <template v-else-if="mode === 'connections'">
-      <div class="hero panel">
-        <div>
-          <div class="eyebrow">技能中心 · API 连接</div>
-          <h2>API 连接</h2>
-          <p>连接由管理员配置，只读与写入路径模板分开登记，且只允许 HTTPS。只读路径按相关性挂载进对话；写入路径仅服务 Action Registry 计划—确认—执行链，每次执行都需用户确认。用户名密码登录的账号在技能详情中加密保存；固定令牌或自定义头可使用服务端 env: 引用。</p>
-        </div>
-        <div class="hero-actions">
+      <PageHeader>
+        <template #description>连接由管理员配置，只读与写入路径模板分开登记，且只允许 HTTPS。只读路径按相关性挂载进对话；写入路径仅服务 Action Registry 计划—确认—执行链，每次执行都需用户确认。用户名密码登录的账号在技能详情中加密保存；固定令牌或自定义头可使用服务端 env: 引用。</template>
+        <template #actions><div class="hero-actions">
           <el-button type="primary" @click="openCreateConnection">新建连接</el-button>
           <el-button :loading="busy" @click="loadConnections">刷新</el-button>
-        </div>
-      </div>
+        </div></template>
+      </PageHeader>
       <div class="panel">
         <div class="panel-head"><div><h2>已配置连接</h2><p>点击「编辑」在弹窗中修改连接配置。</p></div></div>
-        <el-table :data="connections" empty-text="尚未配置连接" style="width:100%">
+        <DataTable :data="connections" empty-text="尚未配置连接" style="width:100%">
           <el-table-column prop="id" label="连接标识" min-width="120" />
           <el-table-column label="服务地址" min-width="220">
             <template #default="{ row }"><code class="endpoint">{{ row.base_url }}</code></template>
@@ -969,7 +959,7 @@ onUnmounted(() => {
               <el-button size="small" @click="editConnection(row as SkillConnection)">编辑</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </DataTable>
       </div>
       <el-dialog
         v-model="connectionDialogVisible"
@@ -1003,25 +993,20 @@ onUnmounted(() => {
     </template>
 
     <template v-else-if="mode === 'drafts'">
-      <div class="hero panel">
-        <div>
-          <div class="eyebrow">技能中心 · 审阅中心</div>
-          <h2>审阅中心</h2>
-          <p v-if="reviewSection === 'drafts'">对话中通过 propose_skill 主动沉淀，或后台从含接口文档的消息中收割生成。草稿不会执行；可先试跑校验只读接口，通过后新建技能或为现有技能创建新版本，均保持停用待启用。</p>
-          <p v-else>同一技能版本的同一操作在最近 10 次运行中出现至少 3 次相同错误时生成。建议只用于排查，不会自动改写技能或扩展权限。</p>
-        </div>
-        <div class="hero-actions">
+      <PageHeader>
+        <template #description>对话中通过 propose_skill 主动沉淀，或后台从含接口文档的消息中收割生成。草稿不会执行；可先试跑校验只读接口，通过后新建技能或为现有技能创建新版本，均保持停用待启用。 同一技能版本的同一操作在最近 10 次运行中出现至少 3 次相同错误时生成。建议只用于排查，不会自动改写技能或扩展权限。</template>
+        <template #actions><div class="hero-actions">
           <el-radio-group v-model="reviewSection">
             <el-radio-button value="drafts">待审草稿</el-radio-button>
             <el-radio-button value="suggestions">学习建议</el-radio-button>
           </el-radio-group>
           <el-button :loading="busy" @click="reviewSection === 'drafts' ? loadDrafts() : loadSuggestions()">刷新</el-button>
-        </div>
-      </div>
+        </div></template>
+      </PageHeader>
       <template v-if="reviewSection === 'drafts'">
       <div class="panel">
         <div class="panel-head"><div><h2>待审阅草稿</h2><p>展开查看说明、警告与文档证据，逐字核对接口后再通过。</p></div></div>
-        <el-table :data="drafts" empty-text="暂无待审草稿" style="width:100%">
+        <DataTable :data="drafts" empty-text="暂无待审草稿" style="width:100%">
           <el-table-column type="expand">
             <template #default="{ row }">
               <div class="draft-body">
@@ -1034,7 +1019,7 @@ onUnmounted(() => {
                 <template v-if="row.verification_report?.scope === 'changed_contracts'">
                   <h3>修订验证：{{ comparisonLabels[row.verification_report.outcome] }}</h3>
                   <p class="hint">仅验证改动接口的可达性；尚未验证任务结果正确性或历史任务回放。必填参数与写操作不会自动试跑。</p>
-                  <el-table :data="row.verification_report.checks" size="small">
+                  <DataTable :data="row.verification_report.checks" size="small">
                     <el-table-column prop="operation" label="改动操作" />
                     <el-table-column label="原版本">
                       <template #default="{ row: check }">{{ probeLabels[check.before.status] }}<small v-if="check.before.reason">{{ check.before.reason }}</small></template>
@@ -1042,7 +1027,7 @@ onUnmounted(() => {
                     <el-table-column label="修订候选">
                       <template #default="{ row: check }">{{ probeLabels[check.after.status] }}<small v-if="check.after.reason">{{ check.after.reason }}</small></template>
                     </el-table-column>
-                  </el-table>
+                  </DataTable>
                 </template>
                 <h3>合成样例回放</h3>
                 <p class="hint">只检查请求结构，不访问真实接口。请使用合成参数，勿粘贴用户对话、凭据或真实数据。无样例时业务目标仍未验证。</p>
@@ -1051,11 +1036,11 @@ onUnmounted(() => {
                 <el-button size="small" :loading="evaluatingId === row.id" :disabled="!fixtureInputs[row.id]" @click="evaluateDraft(row.id)">回放合成样例</el-button>
                 <template v-if="row.verification_report?.fixture_replay">
                   <p>结构评测：{{ row.verification_report.fixture_replay.status === 'passed' ? '通过（V2）' : row.verification_report.fixture_replay.status === 'untestable' ? '缺少样例' : '未通过' }} · {{ row.verification_report.fixture_replay.case_count }} 个样例 · 业务目标尚未核实</p>
-                  <el-table :data="row.verification_report.fixture_replay.checks" size="small">
+                  <DataTable :data="row.verification_report.fixture_replay.checks" size="small">
                     <el-table-column prop="case_id" label="样例" />
                     <el-table-column label="原版本"><template #default="{ row: check }">{{ check.before === null ? '无基线' : check.before ? '通过' : '未通过' }}</template></el-table-column>
                     <el-table-column label="候选"><template #default="{ row: check }">{{ check.after ? '通过' : '未通过' }}</template></el-table-column>
-                  </el-table>
+                  </DataTable>
                 </template>
                 <h3>使用说明</h3>
                 <p class="hint" style="white-space: pre-wrap">{{ row.document.instructions }}</p>
@@ -1117,13 +1102,13 @@ onUnmounted(() => {
               <el-button size="small" type="danger" plain :disabled="busy" @click="dismissDraft(row.id)">忽略</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </DataTable>
       </div>
       </template>
       <template v-else>
         <div class="panel">
         <div class="panel-head"><div><h2>学习建议</h2><p>同一技能版本的同一操作在最近 10 次运行中出现至少 3 次相同错误时生成；只用于排查，不会自动改写技能或扩展权限。</p></div></div>
-        <el-table :data="suggestions" empty-text="暂无待审核建议" style="width:100%">
+        <DataTable :data="suggestions" empty-text="暂无待审核建议" style="width:100%">
           <el-table-column label="建议" min-width="240">
             <template #default="{ row }">
               <strong>{{ row.title }}</strong>
@@ -1147,19 +1132,15 @@ onUnmounted(() => {
               <el-button size="small" type="danger" plain :disabled="busy" @click="dismissSuggestion(row.id)">忽略</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </DataTable>
         </div>
       </template>
     </template>
 
     <template v-else-if="mode === 'test'">
-      <div class="hero panel">
-        <div>
-          <div class="eyebrow">技能中心 · 匹配测试</div>
-          <h2>匹配测试</h2>
-          <p>输入一条模拟用户请求，查看当前已启用技能的指导内容与可挂载只读工具。此处不调用远端 API。</p>
-        </div>
-      </div>
+      <PageHeader>
+        <template #description>输入一条模拟用户请求，查看当前已启用技能的指导内容与可挂载只读工具。此处不调用远端 API。</template>
+      </PageHeader>
       <div class="panel">
         <div class="panel-head"><div><h2>模拟请求</h2><p>例如：看看我们有哪些情侣卡券。</p></div></div>
         <el-input v-model="testText" type="textarea" :rows="3" placeholder="看看我们有哪些情侣卡券" />
@@ -1184,11 +1165,6 @@ onUnmounted(() => {
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
-.hero h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .panel-head h2 { margin: 0; font-size: 15px; }
 .panel-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { computed, inject, onActivated, reactive, ref } from "vue";
 import { AdminApi, withErrorToast } from "@aria/shared";
 import { ElMessage } from "element-plus";
@@ -112,7 +114,8 @@ onActivated(load);
 </script>
 
 <template>
-  <div class="hermes-view" v-loading="loading">
+  <div class="hermes-view admin-page" v-loading="loading">
+    <PageHeader><template #actions><el-button @click="load" :loading="loading">刷新</el-button></template></PageHeader>
     <el-alert
       v-if="status && !status.enabled"
       title="Hermes 服务器代理未启用"
@@ -189,16 +192,16 @@ onActivated(load);
 
     <el-card shadow="never" class="block" v-if="status?.usage?.length">
       <template #header>今日用量（按用户）</template>
-      <el-table :data="status.usage" size="small">
+      <DataTable :data="status.usage" size="small">
         <el-table-column prop="user_id" label="用户" min-width="220" />
         <el-table-column prop="daily_count" label="今日任务数" width="110" />
         <el-table-column prop="active_count" label="进行中" width="90" />
-      </el-table>
+      </DataTable>
     </el-card>
 
     <el-card shadow="never" class="block">
       <template #header>最近任务（进程内存，重启后为空；完整历史见「任务 → 后台任务」）</template>
-      <el-table :data="status?.recent_runs ?? []" size="small" empty-text="暂无任务">
+      <DataTable :data="status?.recent_runs ?? []" size="small" empty-text="暂无任务">
         <el-table-column label="run" min-width="140">
           <template #default="{ row }">{{ row.run_id ?? "—" }}</template>
         </el-table-column>
@@ -224,11 +227,11 @@ onActivated(load);
         <el-table-column prop="reason_code" label="原因" min-width="160" />
         <el-table-column prop="instruction_chars" label="指令长度" width="90" />
         <el-table-column prop="output_chars" label="结果长度" width="90" />
-      </el-table>
+      </DataTable>
     </el-card>
 
     <div class="actions">
-      <el-button @click="load" :loading="loading">刷新</el-button>
+
     </div>
   </div>
 </template>

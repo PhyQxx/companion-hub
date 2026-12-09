@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
 import { inject, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { AdminApi } from "@aria/shared";
@@ -85,8 +86,9 @@ onMounted(refresh);
 
 <template>
   <section v-loading="loading" class="content">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
     <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
+
       <el-tag v-if="memories.length" type="warning">{{ memories.length }} 条冲突</el-tag>
       <el-tag v-else type="success">无冲突</el-tag>
     </div>

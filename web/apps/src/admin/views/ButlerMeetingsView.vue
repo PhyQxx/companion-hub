@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { inject, onMounted, ref } from "vue";
 import ButlerMeetingEditor from "../components/ButlerMeetingEditor.vue";
 import ButlerCreateDialog from "../components/ButlerCreateDialog.vue";
@@ -56,20 +58,16 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
     <ButlerCreateDialog v-model="creating" kind="meetings" @created="load" />
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">个人管家 · MEET-01</div>
-        <h2>会议助手</h2>
-        <p>创建会议后展开记录，显式授权保存文本笔记，再生成摘要并逐项确认行动项。此页面不采集原始音频。</p>
-      </div>
-      <div><el-button type="primary" @click="creating = true">新建会议</el-button><el-button :loading="loading" @click="load">刷新</el-button></div>
-    </div>
+    <PageHeader>
+      <template #description>创建会议后展开记录，显式授权保存文本笔记，再生成摘要并逐项确认行动项。此页面不采集原始音频。</template>
+      <template #actions><div><el-button type="primary" @click="creating = true">新建会议</el-button><el-button :loading="loading" @click="load">刷新</el-button></div></template>
+    </PageHeader>
 
     <div class="panel">
       <el-alert v-if="loadError" :title="loadError" type="error" :closable="false"><el-button @click="load">重试</el-button></el-alert>
-      <el-table v-else v-loading="loading" :data="meetings" empty-text="暂无会议记录，请点击新建会议" style="width:100%">
+      <DataTable v-else v-loading="loading" :data="meetings" empty-text="暂无会议记录，请点击新建会议" style="width:100%">
         <el-table-column type="expand">
           <template #default="{ row }">
             <div class="detail">
@@ -113,7 +111,7 @@ onMounted(load);
         <el-table-column label="开始时间" width="170">
           <template #default="{ row }">{{ fmt(row.started_at ?? row.created_at) }}</template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
   </section>
 </template>
@@ -121,10 +119,6 @@ onMounted(load);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .muted { color: var(--muted); font-size: 12px; }
 .detail { padding: 4px 12px; font-size: 13px; line-height: 1.7; }
 .detail p { margin: 4px 0; }

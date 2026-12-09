@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { computed, inject, onActivated, reactive, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -338,18 +340,14 @@ onActivated(() => void load());
 </script>
 
 <template>
-  <section class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">MCP · MODEL CONTEXT PROTOCOL</div>
-        <h2>MCP 外部工具</h2>
-        <p>
+  <section class="content admin-page">
+    <PageHeader>
+      <template #description>
           管理外部 MCP Server 连接与白名单工具目录。工具发现不会自动把全部定义注入聊天上下文：
           只读工具按意图逐轮挂载，写工具只经行动计划触发。
-        </p>
-      </div>
-      <el-button :loading="loading" @click="load">刷新</el-button>
-    </div>
+        </template>
+      <template #actions><el-button :loading="loading" @click="load">刷新</el-button></template>
+    </PageHeader>
 
     <div class="stats">
       <article class="switch-stat">
@@ -383,7 +381,7 @@ onActivated(() => void load());
         <div><h2>Server 配置</h2><p>Streamable HTTP 端点、凭据（secret 双模式）与白名单；密钥保存后在配置中脱敏显示。</p></div>
         <el-button type="primary" size="small" @click="openCreate">添加 Server</el-button>
       </div>
-      <el-table :data="configuredServers" empty-text="尚未配置 MCP Server" style="width:100%">
+      <DataTable :data="configuredServers" empty-text="尚未配置 MCP Server" style="width:100%">
         <el-table-column prop="server_id" label="Server" min-width="120" />
         <el-table-column label="端点" min-width="240">
           <template #default="{ row }"><code class="endpoint">{{ row.endpoint }}</code></template>
@@ -415,14 +413,14 @@ onActivated(() => void load());
             <el-button size="small" type="danger" plain @click="removeServer(row as ServerConfig)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
 
     <div class="panel">
       <div class="panel-head">
         <div><h2>运行状态</h2><p>协议协商结果与目录刷新健康。</p></div>
       </div>
-      <el-table v-loading="loading" :data="servers" empty-text="暂无运行中的 Server" style="width:100%">
+      <DataTable v-loading="loading" :data="servers" empty-text="暂无运行中的 Server" style="width:100%">
         <el-table-column prop="server_id" label="Server" min-width="120" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -447,14 +445,14 @@ onActivated(() => void load());
             <el-button size="small" :disabled="!row.configured_enabled" @click="refreshServer(row.server_id)">刷新目录</el-button>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
 
     <div class="panel">
       <div class="panel-head">
         <div><h2>已授权工具目录</h2><p>本地白名单与远端目录的交集；远端注解仅作参考，本地策略才是权威。</p></div>
       </div>
-      <el-table v-loading="loading" :data="tools" empty-text="没有可用的白名单工具" style="width:100%">
+      <DataTable v-loading="loading" :data="tools" empty-text="没有可用的白名单工具" style="width:100%">
         <el-table-column label="内部名称" min-width="220">
           <template #default="{ row }"><code>{{ row.internal_name }}</code></template>
         </el-table-column>
@@ -465,7 +463,7 @@ onActivated(() => void load());
             <el-tag size="small" :type="row.read_only ? 'success' : 'warning'">{{ row.read_only ? "只读" : "写操作" }}</el-tag>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
 
     <el-dialog
@@ -523,12 +521,8 @@ onActivated(() => void load());
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.stats article { display: grid; gap: 4px; padding: 15px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.stats article { display: grid; gap: 4px; padding: 15px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .stats span, .stats small { color: var(--muted); font-size: 11px; }
 .stats strong { font-size: 22px; }
 .switch-stat > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

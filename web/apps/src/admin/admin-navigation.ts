@@ -66,10 +66,10 @@ export const adminModules: AdminModule[] = [
     group: "伴侣核心",
     tabs: [
       { key: "list", label: "任务", description: "提醒与计划任务的状态、触发与投递回执。", state: "ready" },
-      { key: "workflows", label: "流程", description: "可复用动作模板（FLOW-01）的检视与删除。", state: "ready" },
-      { key: "scenes", label: "场景", description: "家庭场景（HOME-01）的启停与删除。", state: "ready" },
-      { key: "meetings", label: "会议", description: "会议助手（MEET-01）记录与摘要检视。", state: "ready" },
-      { key: "digests", label: "简报与回顾", description: "每日简报与晚间回顾（BRIEF/REVIEW-01）投递历史。", state: "ready" },
+      { key: "workflows", label: "流程", description: "可复用动作模板的检视与删除。", state: "ready" },
+      { key: "scenes", label: "场景", description: "家庭场景的启停与删除。", state: "ready" },
+      { key: "meetings", label: "会议", description: "会议助手记录与摘要检视。", state: "ready" },
+      { key: "digests", label: "简报与回顾", description: "每日简报与晚间回顾投递历史。", state: "ready" },
     ],
   },
   {
@@ -108,9 +108,9 @@ export const adminModules: AdminModule[] = [
     group: "能力接入",
     requiresOwner: true,
     tabs: [
-      { key: "mail", label: "邮件", description: "SMTP/IMAP 账号与授权码（MAIL-01）。", state: "ready" },
-      { key: "calendar", label: "外部日历", description: "CalDAV / Google 只读镜像同步（CAL-01）。", state: "ready" },
-      { key: "hermes", label: "Hermes 服务器代理", description: "NAS 上 hermes agent 的连接健康、额度与委派任务（HRM）。", state: "ready" },
+      { key: "mail", label: "邮件", description: "SMTP/IMAP 账号与授权码。", state: "ready" },
+      { key: "calendar", label: "外部日历", description: "CalDAV / Google 只读镜像同步。", state: "ready" },
+      { key: "hermes", label: "Hermes 服务器代理", description: "NAS 上 hermes agent 的连接健康、额度与委派任务。", state: "ready" },
       { key: "xiaoai", label: "小爱音箱", description: "小爱网关账号、音箱与密钥。", state: "ready" },
     ],
   },

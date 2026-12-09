@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDraftGuard } from "../composables/useDraftGuard";
+import PageHeader from "../components/ui/PageHeader.vue";
 import { inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage } from "element-plus";
@@ -63,11 +65,19 @@ function clonePlain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+const savedInput = ref("");
+const readInput = () => JSON.stringify({ mail: mail.value });
+const { dirty, markSaved, confirmDiscard } = useDraftGuard(readInput, () => {
+  const restored = JSON.parse(savedInput.value); mail.value = restored.mail;
+}, to => to.path === "/admin/integrations" && to.query.tab === "mail");
+function rememberDraft() { savedInput.value = readInput(); markSaved(); }
+async function discardDraft() { await confirmDiscard(false); }
 async function load() {
   loading.value = true;
   try {
     current.value = await api.request<{ version: number; config: HubConfig }>("/api/v1/admin/config/current");
     mail.value = normalize(clonePlain(current.value.config.integrations?.mail));
+    rememberDraft();
   } catch (error) {
     emit("status", error instanceof Error ? error.message : "邮件配置加载失败", true);
   } finally {
@@ -76,6 +86,7 @@ async function load() {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!mail.value || !current.value) return;
   if (mail.value.enabled) {
     if (!mail.value.address?.trim()) {
@@ -108,6 +119,7 @@ async function save() {
       body: JSON.stringify(config),
     });
     mail.value = normalize(clonePlain(current.value.config.integrations?.mail));
+    rememberDraft();
     emit("status", `邮件配置已保存，配置版本 ${current.value.version}`);
     ElMessage.success("保存成功，已即时生效");
   } catch (error) {
@@ -121,18 +133,14 @@ onMounted(load);
 </script>
 
 <template>
-  <section v-loading="loading" class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">集成与连接 · MAIL-01</div>
-        <h2>邮件助手</h2>
-        <p>SMTP 发送与 IMAP 收取。授权码（非登录密码）走 secret 双模式；发送必须经 Chat 卡片用户确认，模型无法自行发出邮件。</p>
-      </div>
-      <div class="hero-actions">
-        <el-button type="primary" :loading="saving" @click="save">保存并生效</el-button>
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader>
+      <template #description>SMTP 发送与 IMAP 收取。授权码（非登录密码）走 secret 双模式；发送必须经 Chat 卡片用户确认，模型无法自行发出邮件。</template>
+      <template #actions><div class="hero-actions">
+        <el-tag v-if="dirty" type="warning" effect="plain">有未保存修改</el-tag><el-button v-if="dirty" :disabled="saving" @click="discardDraft">放弃修改</el-button><el-button type="primary" :disabled="!dirty" :loading="saving" @click="save">保存并生效</el-button>
         <el-switch v-if="mail" v-model="mail.enabled" active-text="启用" />
-      </div>
-    </div>
+      </div></template>
+    </PageHeader>
 
     <div v-if="mail" class="panel">
       <div class="panel-head"><div><h2>账号与协议</h2><p>QQ 邮箱等需要在邮箱设置中开启 SMTP/IMAP 并生成授权码。</p></div></div>
@@ -158,12 +166,7 @@ onMounted(load);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero-actions { display: flex; align-items: center; gap: 14px; flex: none; }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p, .panel-head p, .panel-note { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .panel-note { margin: 0; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .panel-head h2 { font-size: 15px; }
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 14px; }
 .form-grid label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import RowActions from "../components/ui/RowActions.vue";
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { inject, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import ButlerCreateDialog from "../components/ButlerCreateDialog.vue";
@@ -139,20 +142,16 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
     <ButlerCreateDialog v-model="creating" kind="workflows" @created="load" />
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">个人管家 · FLOW-01</div>
-        <h2>可复用流程</h2>
-        <p>已保存的动作模板（1-10 步，保存时经动作注册表编译校验）。运行须在聊天里说「运行某某流程」，展开为待确认计划后执行——也可在此新建模板，保存不会执行动作。</p>
-      </div>
-      <div><el-button type="primary" @click="creating = true">新建流程</el-button><el-button :loading="loading" @click="load">刷新</el-button></div>
-    </div>
+    <PageHeader>
+      <template #description>已保存的动作模板（1-10 步，保存时经动作注册表编译校验）。运行须在聊天里说「运行某某流程」，展开为待确认计划后执行——也可在此新建模板，保存不会执行动作。</template>
+      <template #actions><div><el-button type="primary" @click="creating = true">新建流程</el-button><el-button :loading="loading" @click="load">刷新</el-button></div></template>
+    </PageHeader>
 
     <div class="panel">
       <el-alert v-if="loadError" :title="loadError" type="error" :closable="false"><el-button @click="load">重试</el-button></el-alert>
-      <el-table v-else v-loading="loading" :data="workflows" empty-text="还没有保存的流程（在聊天里说“把这个流程存下来”即可创建）" style="width:100%">
+      <DataTable v-else v-loading="loading" :data="workflows" empty-text="还没有保存的流程（在聊天里说“把这个流程存下来”即可创建）" style="width:100%">
         <el-table-column label="名称" min-width="150">
           <template #default="{ row }">
             <strong>{{ row.name }}</strong>
@@ -176,13 +175,13 @@ onMounted(load);
             <el-button size="small" type="danger" plain @click="remove(row as WorkflowItem)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
     <div class="panel">
       <h2>待审阅的流程候选</h2>
       <p class="muted">来源检查只说明只读步骤的结构是否一致。离线样例比较动作调用契约；两者都不证明实际业务结果正确。</p>
       <el-alert v-if="draftError" :title="draftError" type="warning" :closable="false" />
-      <el-table v-else :data="drafts" empty-text="暂无待审阅候选">
+      <DataTable v-else :data="drafts" empty-text="暂无待审阅候选">
         <el-table-column type="expand">
           <template #default="{ row }">
             <p v-for="check in row.replay_detail.fixture_replay?.checks ?? []" :key="check.case_id">
@@ -205,13 +204,12 @@ onMounted(load);
         </el-table-column>
         <el-table-column label="操作" min-width="340">
           <template #default="{ row }">
-            <el-button size="small" :disabled="busyDraft !== null" @click="evaluating = row as DraftItem">离线评测</el-button>
-            <el-button size="small" :disabled="busyDraft !== null" @click="review(row as DraftItem, 'replay')">检查只读来源</el-button>
-            <el-button size="small" type="primary" :disabled="busyDraft !== null || !canApprove(row as DraftItem)" @click="review(row as DraftItem, 'approve')">批准保存</el-button>
-            <el-button size="small" :disabled="busyDraft !== null" @click="review(row as DraftItem, 'dismiss')">忽略</el-button>
-          </template>
+<RowActions><template #primary><el-button size="small" :disabled="busyDraft !== null" @click="evaluating = row as DraftItem">离线评测</el-button></template><el-button size="small" :disabled="busyDraft !== null" @click="review(row as DraftItem, 'replay')">检查只读来源</el-button>
+<el-button size="small" type="primary" :disabled="busyDraft !== null || !canApprove(row as DraftItem)" @click="review(row as DraftItem, 'approve')">批准保存</el-button>
+<el-button size="small" :disabled="busyDraft !== null" @click="review(row as DraftItem, 'dismiss')">忽略</el-button></RowActions>
+</template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
     <el-dialog :model-value="evaluating !== null" title="流程离线评测" width="min(680px, 95vw)" @close="evaluating = null">
       <p>只使用自行构造的测试参数；不要粘贴私人对话。评测不会执行工具或访问外部连接。expected 列出完整轨迹的工具名与参数。</p>
@@ -224,10 +222,6 @@ onMounted(load);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .muted { color: var(--muted); font-size: 11px; display: block; margin-top: 3px; }
 .steps { display: flex; gap: 6px; flex-wrap: wrap; }
 .step-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--panel2); font-size: 11px; }

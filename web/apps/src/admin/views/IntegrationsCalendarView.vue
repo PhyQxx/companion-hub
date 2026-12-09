@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDraftGuard } from "../composables/useDraftGuard";
+import PageHeader from "../components/ui/PageHeader.vue";
 import { inject, onMounted, ref } from "vue";
 import { AdminApi, withErrorToast } from "@aria/shared";
 import { ElMessage } from "element-plus";
@@ -95,6 +97,13 @@ function parseList(raw: string): string[] {
   return raw.split(/[,,\n]/).map((item) => item.trim()).filter(Boolean);
 }
 
+const savedInput = ref("");
+const readInput = () => JSON.stringify({ calendar: calendar.value, exchangePrice: exchangePrice.value, syncPrices: syncPrices.value });
+const { dirty, markSaved, confirmDiscard } = useDraftGuard(readInput, () => {
+  const restored = JSON.parse(savedInput.value); calendar.value = restored.calendar; exchangePrice.value = restored.exchangePrice; syncPrices.value = restored.syncPrices;
+}, to => to.path === "/admin/integrations" && to.query.tab === "calendar");
+function rememberDraft() { savedInput.value = readInput(); markSaved(); }
+async function discardDraft() { await confirmDiscard(false); }
 async function load() {
   loading.value = true;
   try {
@@ -115,6 +124,7 @@ async function load() {
         amount: price?.request_cost_ceiling == null ? "" : String(price.request_cost_ceiling),
       };
     }
+    rememberDraft();
   } catch (error) {
     emit("status", error instanceof Error ? error.message : "日历配置加载失败", true);
   } finally {
@@ -123,6 +133,7 @@ async function load() {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!calendar.value || !current.value) return;
   saving.value = true;
   try {
@@ -145,6 +156,7 @@ async function save() {
       method: "PUT",
       body: JSON.stringify(config),
     });
+    rememberDraft();
     emit("status", `日历配置已保存，配置版本 ${current.value.version}`);
     ElMessage.success("保存成功，已即时生效");
   } catch (error) {
@@ -184,15 +196,11 @@ onMounted(load);
 </script>
 
 <template>
-  <section v-loading="loading" class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">集成与连接 · CAL-01</div>
-        <h2>外部日历</h2>
-        <p>CalDAV / Google 日历只读镜像到本地时间线：查询、简报和通勤建议可用，镜像不产生本地提醒。</p>
-      </div>
-      <el-button type="primary" :loading="saving" @click="save">保存并生效</el-button>
-    </div>
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader>
+      <template #description>CalDAV / Google 日历只读镜像到本地时间线：查询、简报和通勤建议可用，镜像不产生本地提醒。</template>
+      <template #actions><el-tag v-if="dirty" type="warning" effect="plain">有未保存修改</el-tag><el-button v-if="dirty" :disabled="saving" @click="discardDraft">放弃修改</el-button><el-button type="primary" :disabled="!dirty" :loading="saving" @click="save">保存并生效</el-button></template>
+    </PageHeader>
 
     <div v-if="calendar" class="panel">
       <div class="cal-columns">
@@ -243,10 +251,6 @@ onMounted(load);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .cal-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .cal-block { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; }
 .cal-head { display: flex; justify-content: space-between; align-items: center; }

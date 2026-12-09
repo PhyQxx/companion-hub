@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import RowActions from "../components/ui/RowActions.vue";
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { AdminApi } from "@aria/shared";
@@ -219,11 +222,11 @@ onMounted(loadData);
 </script>
 
 <template>
-  <section class="content" v-loading="loading">
-    <div class="hero">
-      <div><p class="eyebrow">AVATAR CENTER</p><h2>形象库</h2><p class="hint">形象与人格、记忆彼此独立。切换外观不会改变关系和对话历史。</p></div>
-      <div class="current-card"><span>当前人格</span><strong>{{ currentPersona?.persona.name ?? "—" }}</strong><small>Persona v{{ currentPersona?.version ?? "—" }}</small></div>
-    </div>
+  <section class="content admin-page" v-loading="loading">
+    <PageHeader>
+      <template #description>形象与人格、记忆彼此独立。切换外观不会改变关系和对话历史。</template>
+      <template #actions><div class="current-card"><span>当前人格</span><strong>{{ currentPersona?.persona.name ?? "—" }}</strong><small>Persona v{{ currentPersona?.version ?? "—" }}</small></div><el-button @click="openUpload">上传自定义形象</el-button><el-button type="primary" @click="openCreate()">创建实例</el-button></template>
+    </PageHeader>
 
     <div class="section-head"><div><h3>形象库</h3><p>从内置形象包创建自己的实例。</p></div></div>
     <div class="packs-grid">
@@ -241,22 +244,21 @@ onMounted(loadData);
       </article>
     </div>
 
-    <div class="section-head instances-head"><div><h3>我的形象</h3><p>管理实例并选择当前人格正在使用的形象。</p></div><div class="head-actions"><el-button @click="openUpload">上传自定义形象</el-button><el-button type="primary" @click="openCreate()">创建实例</el-button></div></div>
+    <div class="section-head instances-head"><div><h3>我的形象</h3><p>管理实例并选择当前人格正在使用的形象。</p></div></div>
     <el-empty v-if="!loading && instances.length === 0" description="还没有形象实例" />
-    <el-table v-else :data="instances" stripe>
+    <DataTable v-else :data="instances" stripe>
       <el-table-column prop="name" label="名称" min-width="170"><template #default="{ row }"><div class="instance-name"><strong>{{ row.name }}</strong><el-tag v-if="row.id === defaultAvatarId" size="small" type="success">当前</el-tag></div></template></el-table-column>
       <el-table-column prop="pack_id" label="来源包" width="130" />
       <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag size="small" type="info">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
       <el-table-column prop="voice_profile_id" label="语音配置" min-width="120"><template #default="{ row }">{{ row.voice_profile_id || "继承人格" }}</template></el-table-column>
       <el-table-column prop="version" label="版本" width="70"><template #default="{ row }">v{{ row.version }}</template></el-table-column>
       <el-table-column label="操作" width="310" fixed="right"><template #default="{ row }">
-        <el-button link size="small" @click="openPreview(row)">预览</el-button>
-        <el-button v-if="row.id !== defaultAvatarId" link type="primary" size="small" @click="applyInstance(row)">设为当前</el-button>
-        <el-button v-if="boundAvatarIds.has(row.id)" link size="small" @click="unbindInstance(row)">取消绑定</el-button>
-        <el-button link size="small" @click="openEdit(row)">编辑</el-button>
-        <el-button link type="danger" size="small" :disabled="row.id === defaultAvatarId" @click="deleteInstance(row)">删除</el-button>
-      </template></el-table-column>
-    </el-table>
+<RowActions><template #primary><el-button link size="small" @click="openPreview(row)">预览</el-button></template><el-button v-if="row.id !== defaultAvatarId" link type="primary" size="small" @click="applyInstance(row)">设为当前</el-button>
+<el-button v-if="boundAvatarIds.has(row.id)" link size="small" @click="unbindInstance(row)">取消绑定</el-button>
+<el-button link size="small" @click="openEdit(row)">编辑</el-button>
+<el-button link type="danger" size="small" :disabled="row.id === defaultAvatarId" @click="deleteInstance(row)">删除</el-button></RowActions>
+</template></el-table-column>
+    </DataTable>
 
     <el-dialog v-model="createDialog" title="创建形象实例" width="480px">
       <el-form label-width="90px">

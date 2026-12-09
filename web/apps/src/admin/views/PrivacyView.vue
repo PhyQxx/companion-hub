@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -41,13 +43,15 @@ interface PrivacyData {
 
 const data = ref<PrivacyData | null>(null);
 const loading = ref(false);
+const errorText = ref("");
 
 async function refresh() {
   loading.value = true;
+  errorText.value = "";
   try {
     data.value = await api.request<PrivacyData>("/api/v1/admin/dashboard/privacy");
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    errorText.value = error instanceof Error ? error.message : "加载失败";
   } finally {
     loading.value = false;
   }
@@ -57,10 +61,11 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
-    <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
-    </div>
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="error" :closable="false" show-icon>
+      <el-button @click="refresh">重试</el-button>
+    </el-alert>
 
     <div v-if="data" v-loading="loading">
       <!-- 隐私概览 -->
@@ -70,13 +75,13 @@ onMounted(refresh);
           <el-card shadow="never"><span>消息</span><strong>{{ data.total_messages }}</strong></el-card>
           <el-card shadow="never"><span>记忆</span><strong>{{ data.total_memories }}</strong></el-card>
         </div>
-        <el-table :data="data.summary" size="small" class="section-gap">
+        <DataTable :data="data.summary" size="small" class="section-gap">
           <el-table-column prop="level" label="隐私等级" width="100"><template #default="{ row }"><el-tag :type="row.level === 'L2' ? 'danger' : row.level === 'L1' ? 'warning' : 'success'" size="small">{{ row.level }}</el-tag></template></el-table-column>
           <el-table-column prop="event_count" label="事件" width="100" />
           <el-table-column prop="message_count" label="消息" width="100" />
           <el-table-column prop="memory_count" label="记忆" width="100" />
           <el-table-column prop="timeline_count" label="时间线" width="100" />
-        </el-table>
+        </DataTable>
         <el-card shadow="never" class="section-gap">
           <template #header><span>数据生命周期</span></template>
           <div class="flow">
@@ -92,23 +97,23 @@ onMounted(refresh);
       <!-- 外发与操作审计：合并 Tab -->
       <div v-if="mode === 'egress'">
         <h4>外发审计</h4>
-        <el-table :data="data.egress" size="small">
+        <DataTable :data="data.egress" size="small">
           <el-table-column prop="id" label="ID" width="220"><template #default="{ row }"><code>{{ row.id.slice(0, 8) }}</code></template></el-table-column>
           <el-table-column prop="kind" label="渠道" width="120" />
           <el-table-column prop="provider" label="Provider" width="140"><template #default="{ row }">{{ row.provider ?? "—" }}</template></el-table-column>
           <el-table-column prop="privacy_level" label="隐私" width="80" />
           <el-table-column prop="created_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
 
         <h4 class="section-gap">操作审计</h4>
-        <el-table :data="data.operations" size="small" class="table-gap">
+        <DataTable :data="data.operations" size="small" class="table-gap">
           <el-table-column type="index" label="#" width="48" />
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="kind" label="类型" width="120"><template #default="{ row }"><el-tag size="small">{{ row.kind }}</el-tag></template></el-table-column>
           <el-table-column prop="actor" label="操作人" width="120" />
           <el-table-column prop="description" label="描述" />
           <el-table-column prop="created_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
       </div>
 
       <!-- 策略与验证 -->

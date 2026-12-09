@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessageBox } from "element-plus";
@@ -202,7 +204,10 @@ function collect(): PersonaConfig {
   };
 }
 
+const savingDraft = ref(false);
 async function saveDraft() {
+  if (savingDraft.value) return;
+  savingDraft.value = true;
   try {
     const candidate = collect();
     await api.request("/api/v1/admin/personas/validate", {
@@ -228,7 +233,7 @@ async function saveDraft() {
     versions.value = await api.request<VersionRow[]>("/api/v1/admin/personas/versions");
   } catch (error) {
     emit("status", error instanceof Error ? error.message : "保存失败", true);
-  }
+  } finally { savingDraft.value = false; }
 }
 
 async function publish(version: number) {
@@ -268,7 +273,10 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
+    <PageHeader>
+      <template v-if="activeTab !== 'versions'" #actions><el-button type="primary" :loading="savingDraft" :disabled="loading" @click="saveDraft">校验并保存草稿</el-button></template>
+    </PageHeader>
     <StateView :loading="loading" :error="errorText" empty-text="暂无人格配置，请先保存草稿" @retry="load">
       <template v-if="current">
     <div class="stats">
@@ -359,14 +367,14 @@ onMounted(load);
           <label v-for="field in profileFields" :key="field.key">{{ field.label }}<el-input v-model="profileValues[field.key]" :placeholder="field.placeholder" clearable /></label>
         </div>
       </div>
-      <div class="row"><el-button type="primary" @click="saveDraft">校验并保存草稿</el-button></div>
+
     </div>
 
     <ProactiveTopicsView v-if="activeTab === 'boundaries'" @status="(text: string, error?: boolean) => emit('status', text, error)" />
 
     <div v-if="activeTab === 'versions'" class="panel">
       <h2>版本历史</h2>
-      <el-table :data="versions" style="width:100%">
+      <DataTable :data="versions" style="width:100%">
         <el-table-column label="版本" width="120">
           <template #default="{ row }"><strong>v{{ row.version }}</strong><small v-if="row.rollback_from_version">↩ v{{ row.rollback_from_version }}</small></template>
         </el-table-column>
@@ -376,7 +384,7 @@ onMounted(load);
         <el-table-column prop="created_by" label="创建人" min-width="140" />
         <el-table-column label="时间" min-width="180"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
         <el-table-column label="操作" width="150"><template #default="{ row }"><el-button v-if="row.status === 'draft'" type="primary" size="small" @click="publish(row.version)">发布</el-button><el-button v-else size="small" @click="rollback(row.version)">回滚到此版</el-button></template></el-table-column>
-      </el-table>
+      </DataTable>
     </div>
       </template>
     </StateView>

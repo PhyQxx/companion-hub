@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
 import { inject, onMounted, ref } from "vue";
 import { AdminApi, type VoiceLatencySummary } from "@aria/shared";
 
@@ -27,9 +28,11 @@ const voiceLatency = ref<VoiceLatencySummary | null>(null);
 const amapMetrics = ref<AmapMetrics | null>(null);
 const haLedger = ref<unknown[]>([]);
 const loading = ref(false);
+const errorText = ref("");
 
 async function refresh() {
   loading.value = true;
+  errorText.value = "";
   try {
     const [u, v, a, h] = await Promise.allSettled([
       api.request<UsageSummary>("/api/v1/admin/dashboard/usage"),
@@ -41,6 +44,9 @@ async function refresh() {
     if (v.status === "fulfilled") voiceLatency.value = v.value;
     if (a.status === "fulfilled") amapMetrics.value = a.value;
     if (h.status === "fulfilled") haLedger.value = h.value;
+    const labels = ["会话用量", "语音延迟", "地图调用", "家庭设备调用"];
+    const failures = [u, v, a, h].flatMap((result, i) => result.status === "rejected" ? [labels[i]] : []);
+    if (failures.length) errorText.value = `${failures.join("、")}加载失败；已加载的数据保留，失败指标可能为旧值或尚无数据。`;
   } catch {
     // Promise.allSettled 不抛错
   } finally {
@@ -52,9 +58,11 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section v-loading="loading" class="content">
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="warning" :closable="false" show-icon><el-button @click="refresh">重试</el-button></el-alert>
     <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
+
       <el-tag type="info">部分数据来自分散端点，统一聚合 API 后续补充</el-tag>
     </div>
 

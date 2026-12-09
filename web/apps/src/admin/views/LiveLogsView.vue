@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
 import { computed, inject, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -118,8 +119,9 @@ onUnmounted(disconnect);
 </script>
 
 <template>
-  <section class="content">
-    <div class="toolbar">
+  <section class="content admin-page">
+    <PageHeader><template #actions>
+    <div class="log-controls">
       <el-select v-model="filterLevel" size="small" style="width: 110px;">
         <el-option
           v-for="lvl in LEVELS"
@@ -138,6 +140,8 @@ onUnmounted(disconnect);
       <el-button size="small" text @click="clear">清空</el-button>
       <el-button size="small" text @click="connect">重连</el-button>
     </div>
+    </template></PageHeader>
+
 
     <div ref="terminal" class="terminal">
       <div
@@ -155,10 +159,12 @@ onUnmounted(disconnect);
 
 <style scoped>
 .content { padding: 16px 22px 28px; overflow-y: auto; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
-.toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-shrink: 0; }
+.log-controls { flex-wrap:wrap; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 .spacer { flex: 1; }
 .terminal {
-  flex: 1;
+  flex: none;
+  height: min(65dvh, 760px);
+  min-height: 240px;
   background: #0d0d0d;
   color: #c0c4cc;
   font-family: "SF Mono", "Fira Code", "Consolas", monospace;
@@ -170,7 +176,6 @@ onUnmounted(disconnect);
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-all;
-  min-height: 0;
 }
 .line { padding: 1px 0; }
 .empty { color: var(--muted); font-style: italic; padding: 20px 0; text-align: center; }

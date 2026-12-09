@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { AdminApi } from "@aria/shared";
@@ -39,6 +42,9 @@ const emit = defineEmits<{ status: [text: string, error?: boolean] }>();
 
 const tasks = ref<TaskItem[]>([]);
 const loading = ref(false);
+const errorText = ref("");
+let requestVersion = 0;
+const appliedFilters = ref({ status: "", kind: "", source: "", query: "" });
 const counts = ref<Record<string, number>>({});
 const filterStatus = ref("");
 const filterKind = ref("");
@@ -131,26 +137,29 @@ const pageSize = ref(20);
 const total = ref(0);
 
 async function loadTasks() {
+  const version = ++requestVersion;
   loading.value = true;
+  errorText.value = "";
   try {
     const params = new URLSearchParams({
       limit: String(pageSize.value),
       offset: String((page.value - 1) * pageSize.value),
     });
-    if (filterStatus.value) params.set("status", filterStatus.value);
-    if (filterKind.value) params.set("kind", filterKind.value);
-    if (filterSource.value) params.set("source", filterSource.value);
-    if (filterQuery.value.trim()) params.set("query", filterQuery.value.trim());
+    if (appliedFilters.value.status) params.set("status", appliedFilters.value.status);
+    if (appliedFilters.value.kind) params.set("kind", appliedFilters.value.kind);
+    if (appliedFilters.value.source) params.set("source", appliedFilters.value.source);
+    if (appliedFilters.value.query) params.set("query", appliedFilters.value.query);
     const res = await api.request<{ items: TaskItem[]; total: number; counts: Record<string, number> }>(
       `/api/v1/admin/tasks?${params.toString()}`
     );
+    if (version !== requestVersion) return;
     tasks.value = res.items;
     total.value = res.total;
     counts.value = res.counts;
   } catch (e) {
-    emit("status", String(e), true);
+    if (version === requestVersion) errorText.value = e instanceof Error ? e.message : "任务加载失败";
   } finally {
-    loading.value = false;
+    if (version === requestVersion) loading.value = false;
   }
 }
 
@@ -158,7 +167,13 @@ function onPageChange() {
   void loadTasks();
 }
 
+function resetFilters() {
+  filterStatus.value = ""; filterKind.value = ""; filterSource.value = ""; filterQuery.value = "";
+  onFilterChange();
+}
+function onSizeChange() { page.value = 1; void loadTasks(); }
 function onFilterChange() {
+  appliedFilters.value = { status: filterStatus.value, kind: filterKind.value, source: filterSource.value, query: filterQuery.value.trim() };
   page.value = 1;
   void loadTasks();
 }
@@ -178,7 +193,11 @@ onMounted(loadTasks);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
+    <PageHeader />
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="error" :closable="false" show-icon>
+      <el-button @click="loadTasks">重试</el-button>
+    </el-alert>
     <div class="toolbar">
       <div class="stats-row">
         <div class="stat-card"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">总任务</span></div>
@@ -188,22 +207,23 @@ onMounted(loadTasks);
         <div class="stat-card"><span class="stat-num stat-num--muted">{{ stats.cancelled }}</span><span class="stat-label">已取消</span></div>
       </div>
       <div class="filters">
-        <el-select v-model="filterStatus" placeholder="状态筛选" clearable class="f-status" @change="onFilterChange">
+        <el-select v-model="filterStatus" aria-label="任务状态" placeholder="状态筛选" clearable class="f-status">
           <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-select v-model="filterKind" placeholder="类型筛选" clearable class="f-kind" @change="onFilterChange">
+        <el-select v-model="filterKind" aria-label="任务类型" placeholder="类型筛选" clearable class="f-kind">
           <el-option v-for="o in kindOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-select v-model="filterSource" placeholder="来源筛选" clearable class="f-source" @change="onFilterChange">
+        <el-select v-model="filterSource" aria-label="任务来源" placeholder="来源筛选" clearable class="f-source">
           <el-option v-for="o in sourceOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-input v-model="filterQuery" placeholder="标题搜索" clearable class="f-query" @keyup.enter="onFilterChange" />
-        <el-button @click="onFilterChange">搜索</el-button>
-        <el-button type="primary" @click="loadTasks">刷新</el-button>
+        <el-input v-model="filterQuery" aria-label="任务标题" placeholder="标题搜索" clearable class="f-query" @keyup.enter="onFilterChange" />
+        <el-button type="primary" :loading="loading" @click="onFilterChange">查询</el-button>
+        <el-button @click="resetFilters">重置</el-button>
+        <el-button :loading="loading" @click="loadTasks">刷新</el-button>
       </div>
     </div>
 
-    <el-table :data="tasks" v-loading="loading" stripe empty-text="没有匹配的任务">
+    <DataTable :data="tasks" v-loading="loading" stripe :empty-text="errorText ? '加载失败，请重试' : '没有匹配的任务'">
       <el-table-column prop="title" label="标题" min-width="200" show-overflow-tooltip />
       <el-table-column label="类型" width="80">
         <template #default="{ row }">{{ kindLabel(row.kind) }}</template>
@@ -239,9 +259,9 @@ onMounted(loadTasks);
           <span v-else>—</span>
         </template>
       </el-table-column>
-    </el-table>
+    </DataTable>
     <div class="pager">
-      <el-pagination
+      <TablePagination
         v-model:current-page="page"
         v-model:page-size="pageSize"
         :total="total"
@@ -249,7 +269,7 @@ onMounted(loadTasks);
         layout="total, sizes, prev, pager, next, jumper"
         background
         @current-change="onPageChange"
-        @size-change="onPageChange"
+        @size-change="onSizeChange"
       />
     </div>
   </section>

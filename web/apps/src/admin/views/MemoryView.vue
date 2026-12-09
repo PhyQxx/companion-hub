@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { PhArrowRight, PhPushPin, PhWarning } from "@phosphor-icons/vue";
@@ -515,7 +518,8 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
+    <PageHeader />
     <StateView :loading="loading" :error="errorText" empty-text="暂无记忆数据" @retry="load">
     <div class="stats">
       <StatCard label="活跃记忆" :value="stats.active" />
@@ -589,7 +593,7 @@ onMounted(load);
         <el-button type="danger" :disabled="!selectedMemories.length || deleting" :loading="deleting" @click="removeSelected">删除所选</el-button>
         <el-button :disabled="!selectedMemories.length || deleting" @click="clearSelection">取消选择</el-button>
       </div>
-      <el-table ref="memoryTable" :data="memories" row-key="id" empty-text="没有匹配的记忆" style="width:100%" @selection-change="onSelectionChange">
+      <DataTable ref="memoryTable" :data="memories" row-key="id" empty-text="没有匹配的记忆" style="width:100%" @selection-change="onSelectionChange">
         <el-table-column type="selection" width="48" :selectable="() => !deleting" />
         <el-table-column label="ID" width="100"><template #default="{ row }"><strong>#{{ row.id }}</strong><small v-if="row.superseded_by"><PhArrowRight class="cell-icon" /> #{{ row.superseded_by }}</small><small v-if="row.conflict_with"><PhWarning class="cell-icon cell-icon--warn" /> vs #{{ row.conflict_with }}</small></template></el-table-column>
         <el-table-column label="主体" width="110"><template #default="{ row }"><el-tag size="small" effect="plain">{{ subjectLabels[row.subject] ?? row.subject }}</el-tag><small>{{ row.subject_key }}</small></template></el-table-column>
@@ -608,9 +612,9 @@ onMounted(load);
         </template></el-table-column>
         <el-table-column prop="access_count" label="访问" width="75" />
         <el-table-column label="操作" min-width="320" fixed="right"><template #default="{ row }"><div class="actions"><el-button size="small" @click="showDetail(row.id)">溯源</el-button><el-button v-if="row.status === 'active' || row.status === 'conflict'" size="small" @click="openEdit(row as MemoryItem)">编辑</el-button><el-button v-if="row.status === 'active'" size="small" @click="archive(row.id)">归档</el-button><template v-if="row.status === 'conflict'"><el-button type="primary" size="small" @click="resolve(row.id, 'adopt')">采纳</el-button><el-button size="small" @click="resolve(row.id, 'keep')">保留旧值</el-button><el-button size="small" @click="showConflictAdvice(row.id)">AI 建议</el-button></template><el-button type="danger" plain size="small" :disabled="deleting" @click="remove(row.id)">删除</el-button></div></template></el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="memoryPage"
           v-model:page-size="memoryPageSize"
           :total="memoryTotal"
@@ -631,16 +635,16 @@ onMounted(load);
           <el-button type="warning" plain @click="replayLedger(false)">执行重放</el-button>
         </div>
       </div>
-      <el-table :data="ledger" empty-text="暂无删除记录" style="width:100%">
+      <DataTable :data="ledger" empty-text="暂无删除记录" style="width:100%">
         <el-table-column label="台账" width="90"><template #default="{ row }"><strong>#{{ row.id }}</strong></template></el-table-column>
         <el-table-column label="实体" min-width="150"><template #default="{ row }">{{ row.entity_kind }} #{{ row.entity_id.slice(0, 8) }}</template></el-table-column>
         <el-table-column label="被删版本" min-width="180"><template #default="{ row }">{{ row.deleted_ids.map((id: number) => `#${id}`).join(' ') }}</template></el-table-column>
         <el-table-column prop="requested_by" label="操作人" min-width="130" />
         <el-table-column label="原因" min-width="180"><template #default="{ row }">{{ row.reason ?? '—' }}</template></el-table-column>
         <el-table-column label="时间" min-width="180"><template #default="{ row }">{{ fmt(row.created_at) }}</template></el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="ledgerPage"
           v-model:page-size="ledgerPageSize"
           :total="ledgerTotal"

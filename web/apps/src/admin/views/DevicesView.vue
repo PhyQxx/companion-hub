@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import RowActions from "../components/ui/RowActions.vue";
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { AdminApi } from "@aria/shared";
@@ -374,18 +378,14 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">M3A · 多终端底座</div>
-        <h2>设备与现实能力</h2>
-        <p>设备只有在线声明且经管理员授权的能力才会进入模型上下文。配对码仅显示一次，撤销后设备凭据立即失效。</p>
-      </div>
-      <div class="hero-actions">
+  <section class="content admin-page">
+    <PageHeader>
+      <template #description>设备只有在线声明且经管理员授权的能力才会进入模型上下文。配对码仅显示一次，撤销后设备凭据立即失效。</template>
+      <template #actions><div class="hero-actions">
         <el-button @click="refresh">刷新状态</el-button>
         <el-button type="primary" @click="openPairing">生成配对码</el-button>
-      </div>
-    </div>
+      </div></template>
+    </PageHeader>
 
     <div class="stats">
       <article><span>活跃设备</span><strong>{{ activeCount }}</strong><small>含离线设备</small></article>
@@ -399,7 +399,7 @@ onMounted(refresh);
         <div><h2>设备注册表</h2><p>名称、在线状态、能力快照和授权策略。</p></div>
         <el-switch v-model="includeRevoked" active-text="显示已撤销" />
       </div>
-      <el-table v-loading="loading" :data="visibleDevices" empty-text="还没有配对设备" style="width:100%">
+      <DataTable v-loading="loading" :data="visibleDevices" empty-text="还没有配对设备" style="width:100%">
         <el-table-column label="状态" width="92">
           <template #default="{ row }">
             <span v-if="row.revoked_at" class="state revoked">已撤销</span>
@@ -427,15 +427,12 @@ onMounted(refresh);
         </el-table-column>
         <el-table-column label="操作" width="330" fixed="right">
           <template #default="{ row }">
-            <div class="row-actions">
-              <el-button size="small" :disabled="!!row.revoked_at" @click="openEdit(row as DeviceItem)">设置</el-button>
-              <el-button size="small" :disabled="!row.online || !row.effective_capabilities.length || !!row.revoked_at" @click="openIssue(row as DeviceItem)">测试命令</el-button>
-              <el-button size="small" @click="openPairingFor(row as DeviceItem)">配对码</el-button>
-              <el-button size="small" type="danger" plain :disabled="!!row.revoked_at" @click="revoke(row as DeviceItem)">撤销</el-button>
-            </div>
-          </template>
+<RowActions><template #primary><el-button size="small" :disabled="!!row.revoked_at" @click="openEdit(row as DeviceItem)">设置</el-button></template><el-button size="small" :disabled="!row.online || !row.effective_capabilities.length || !!row.revoked_at" @click="openIssue(row as DeviceItem)">测试命令</el-button>
+<el-button size="small" @click="openPairingFor(row as DeviceItem)">配对码</el-button>
+<el-button size="small" type="danger" plain :disabled="!!row.revoked_at" @click="revoke(row as DeviceItem)">撤销</el-button></RowActions>
+</template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
 
     <div v-if="props.mode === 'commands'" class="panel command-panel">
@@ -448,7 +445,7 @@ onMounted(refresh);
           </el-select>
         </div>
       </div>
-      <el-table v-loading="commandLoading" :data="commands" empty-text="没有命令记录" style="width:100%">
+      <DataTable v-loading="commandLoading" :data="commands" empty-text="没有命令记录" style="width:100%">
         <el-table-column label="发起时间" min-width="170"><template #default="{ row }">{{ fmt(row.issued_at) }}</template></el-table-column>
         <el-table-column prop="command" label="命令" min-width="180" />
         <el-table-column label="设备" min-width="150"><template #default="{ row }">{{ devices.find(item => item.id === row.device_id)?.name ?? row.device_id.slice(0, 8) }}</template></el-table-column>
@@ -462,9 +459,9 @@ onMounted(refresh);
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }"><el-button v-if="['pending', 'sent', 'acknowledged'].includes(row.status)" size="small" type="warning" plain @click="cancelCommand(row as CommandItem)">取消</el-button></template>
         </el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="commandPage"
           v-model:page-size="commandPageSize"
           :total="commandTotal"
@@ -521,13 +518,8 @@ onMounted(refresh);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p, .panel-head p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
-.hero-actions, .row-actions, .tag-list { display: flex; gap: 7px; flex-wrap: wrap; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; }
-.stats article { display: grid; gap: 4px; padding: 15px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.stats article { display: grid; gap: 4px; padding: 15px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .stats span, small, .muted { color: var(--muted); font-size: 11px; }
 .stats strong { font-size: 24px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }

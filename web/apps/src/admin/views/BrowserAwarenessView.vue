@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { inject, onActivated, onDeactivated, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { AdminApi } from "@aria/shared";
@@ -165,21 +168,17 @@ onDeactivated(() => {
 </script>
 
 <template>
-  <section class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">浏览感知 · BROWSER AWARENESS</div>
-        <h2>周期标签页观察</h2>
-        <p>Hub 拉取已授权浏览器的当前标签页，页面变化时生成摘要。正文即焚，只保存 origin、截断标题和摘要。</p>
-      </div>
-      <div class="hero-actions">
+  <section class="content admin-page">
+    <PageHeader>
+      <template #description>Hub 拉取已授权浏览器的当前标签页，页面变化时生成摘要。正文即焚，只保存 origin、截断标题和摘要。</template>
+      <template #actions><div class="hero-actions">
         <el-radio-group :model-value="section" size="small" @change="switchSection">
           <el-radio-button value="status">运行状态</el-radio-button>
           <el-radio-button value="records">观察记录</el-radio-button>
         </el-radio-group>
         <el-button :loading="loading" @click="refresh">刷新</el-button>
-      </div>
-    </div>
+      </div></template>
+    </PageHeader>
 
     <template v-if="section === 'status'">
       <div class="stats">
@@ -216,15 +215,15 @@ onDeactivated(() => {
     <template v-else>
       <div class="panel">
         <div class="panel-head"><div><h2>浏览观察记录</h2><p>browser.observed 摘要，不含页面路径、查询串和正文。</p></div><el-button size="small" :loading="loading" @click="loadObservations">刷新本页</el-button></div>
-        <el-table v-loading="loading" :data="observations" empty-text="还没有浏览观察记录">
+        <DataTable v-loading="loading" :data="observations" empty-text="还没有浏览观察记录">
           <el-table-column label="时间" width="170"><template #default="{ row }">{{ fmt(row.occurred_at) }}</template></el-table-column>
           <el-table-column label="站点" min-width="190"><template #default="{ row }"><code>{{ row.origin }}</code></template></el-table-column>
           <el-table-column prop="page_title" label="页面标题" min-width="180" />
           <el-table-column prop="summary" label="摘要" min-width="320" />
           <el-table-column label="重要度" width="90"><template #default="{ row }">{{ row.importance.toFixed(2) }}</template></el-table-column>
-        </el-table>
+        </DataTable>
         <div class="pager">
-          <el-pagination
+          <TablePagination
             v-model:current-page="observationPage"
             v-model:page-size="observationPageSize"
             :total="observationTotal"
@@ -243,13 +242,8 @@ onDeactivated(() => {
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
-.hero h2, .panel h2 { margin: 0; font-size: 16px; }
-.hero p, .panel-head p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stats article { display: grid; gap: 4px; padding: 15px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.stats article { display: grid; gap: 4px; padding: 15px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .stats span, small { color: var(--muted); font-size: 11px; }
 .stats strong { font-size: 22px; }
 .switch-row, .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }

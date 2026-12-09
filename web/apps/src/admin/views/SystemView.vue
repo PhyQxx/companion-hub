@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { inject, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { AdminApi } from "@aria/shared";
@@ -51,6 +53,7 @@ const data = ref<SystemData | null>(null);
 const backups = ref<BackupStatus | null>(null);
 const backupsLoading = ref(false);
 const loading = ref(false);
+const errorText = ref("");
 
 const adminToken = ref("");
 const adminTokenConfirm = ref("");
@@ -62,10 +65,11 @@ const chatPasswordLoading = ref(false);
 
 async function refresh() {
   loading.value = true;
+  errorText.value = "";
   try {
     data.value = await api.request<SystemData>("/api/v1/admin/dashboard/system");
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    errorText.value = error instanceof Error ? error.message : "加载失败";
   } finally {
     loading.value = false;
   }
@@ -218,10 +222,11 @@ watch(
 </script>
 
 <template>
-  <section class="content">
-    <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
-    </div>
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="error" :closable="false" show-icon>
+      <el-button @click="refresh">重试</el-button>
+    </el-alert>
 
     <div v-if="data" v-loading="loading">
       <!-- 基础设置 -->
@@ -245,13 +250,13 @@ watch(
 
       <!-- 身份与会话 -->
       <div v-if="mode === 'identity'">
-        <el-table :data="data.users" size="small" empty-text="暂无用户" class="mb-16">
+        <DataTable :data="data.users" size="small" empty-text="暂无用户" class="mb-16">
           <el-table-column prop="id" label="ID" width="220"><template #default="{ row }"><code>{{ row.id.slice(0, 8) }}</code></template></el-table-column>
           <el-table-column prop="display_name" label="显示名" width="140" />
           <el-table-column prop="status" label="状态" width="90"><template #default="{ row }"><el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">{{ row.status }}</el-tag></template></el-table-column>
           <el-table-column prop="session_count" label="会话数" width="90" />
           <el-table-column prop="created_at" label="创建时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
 
         <el-row :gutter="16">
           <el-col :span="12">
@@ -320,7 +325,7 @@ watch(
               <div><dt>最近备份</dt><dd>{{ backupAgeHours() ?? "尚无备份" }}</dd></div>
               <div><dt>转储目录</dt><dd><code>{{ backups.dir }}</code></dd></div>
             </div>
-            <el-table v-if="backups.items.length" :data="backups.items" size="small" empty-text="暂无备份" class="mt-12">
+            <DataTable v-if="backups.items.length" :data="backups.items" size="small" empty-text="暂无备份" class="mt-12">
               <el-table-column prop="file" label="文件" min-width="220" />
               <el-table-column label="大小" width="100">
                 <template #default="{ row }">{{ formatBytes(row.size_bytes) }}</template>
@@ -328,7 +333,7 @@ watch(
               <el-table-column label="时间" width="170">
                 <template #default="{ row }">{{ new Date(row.modified_at).toLocaleString() }}</template>
               </el-table-column>
-            </el-table>
+            </DataTable>
             <el-alert
               v-else
               :title="backups.available ? '备份目录为空：确认 backup profile 已启用（docker compose --profile backup up -d）' : 'Hub 看不到备份目录：确认 compose 已把 ./backups 只读挂载到 /backups'"
@@ -357,14 +362,14 @@ watch(
           <el-alert v-if="importResult" :title="importResult" type="success" :closable="false" show-icon class="mt-12" />
         </el-card>
 
-        <el-table :data="data.storage" size="small" empty-text="暂无存储数据" class="mt-12">
+        <DataTable :data="data.storage" size="small" empty-text="暂无存储数据" class="mt-12">
           <el-table-column prop="name" label="表名" width="200" />
           <el-table-column prop="row_count" label="行数" width="120">
             <template #default="{ row }">
               <el-tag :type="row.row_count > 10000 ? 'warning' : 'success'" size="small">{{ row.row_count.toLocaleString() }}</el-tag>
             </template>
           </el-table-column>
-        </el-table>
+        </DataTable>
       </div>
 
       <!-- 升级与信息：并入「基础与升级」Tab，与基础设置同页堆叠 -->

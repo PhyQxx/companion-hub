@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import zhCn from "element-plus/es/locale/lang/zh-cn";
+import ModuleTabs from "./components/ui/ModuleTabs.vue";
 import DeploymentInfo from "../DeploymentInfo.vue";
 import { computed, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -22,6 +24,8 @@ api.token = localStorage.getItem("ariaChatToken") ?? "";
 const connected = ref(false);
 const statusText = ref("");
 const statusError = ref(false);
+const operationText = ref("");
+const operationError = ref(false);
 const role = ref<string>("");
 const displayName = ref<string>("");
 
@@ -67,13 +71,14 @@ function openModule(path: string, tab: string) {
 
 function openTab(tab: string) {
   if (!activeModule.value) return;
-  void router.replace({ path: activeModule.value.path, query: { ...route.query, tab } });
+  void router.push({ path: activeModule.value.path, query: { ...route.query, tab, section: undefined } });
 }
 
 function setStatus(text: string, error = false) {
-  statusText.value = text;
-  statusError.value = error;
+  operationText.value = text;
+  operationError.value = error;
 }
+watch(() => [route.path, route.query.tab], () => { operationText.value = ""; });
 
 interface MeResponse {
   user: { display_name: string; role: string };
@@ -85,14 +90,16 @@ async function connect() {
     role.value = me.user.role;
     displayName.value = me.user.display_name;
     connected.value = true;
-    setStatus(
+    statusError.value = false;
+    statusText.value = (
       isOwner(role.value)
         ? `已连接 · ${displayName.value}（业主）`
-        : `已连接 · ${displayName.value}（成员）`,
+        : `已连接 · ${displayName.value}（成员）`
     );
   } catch (error) {
     connected.value = false;
-    setStatus(error instanceof Error ? error.message : "连接失败", true);
+    statusText.value = "会话失效或连接失败，请重新登录";
+    statusError.value = true;
   }
 }
 
@@ -112,10 +119,12 @@ async function loginWithPassword() {
       loginUsername.value.trim() || null,
     );
     api.token = session.access_token;
+    localStorage.setItem("ariaChatToken", session.access_token);
     loginPassword.value = "";
     await connect();
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "登录失败", true);
+    statusText.value = "登录失败，请检查用户名和密码后重试";
+    statusError.value = true;
   } finally {
     loginBusy.value = false;
   }
@@ -133,7 +142,7 @@ const navGroups = computed(() => groupsForRole(role.value));
 
 if (api.token) void connect();
 else {
-  setStatus("尚未登录", true);
+  statusText.value = "请登录后进入管理后台";
   api.ssoStatus()
     .then((data) => {
       ssoEnabled.value = data.enabled === true;
@@ -145,12 +154,15 @@ else {
 </script>
 
 <template>
+  <el-config-provider :locale="zhCn">
   <div v-if="!connected" class="auth">
     <el-card class="card" shadow="never">
       <h1>Aria 管理后台</h1>
       <form class="login-form" @submit.prevent="loginWithPassword">
-        <el-input v-model="loginUsername" placeholder="用户名（未设置可留空）" autocomplete="username" />
-        <el-input
+        <label for="admin-username">用户名</label>
+        <el-input id="admin-username" v-model="loginUsername" placeholder="用户名（未设置可留空）" autocomplete="username" />
+        <label for="admin-password">密码</label>
+        <el-input id="admin-password"
           v-model="loginPassword"
           type="password"
           placeholder="密码"
@@ -200,25 +212,22 @@ else {
       </div>
       <template v-else-if="activeModule">
         <div class="module-navigation">
-          <div v-if="visibleTabs.length > 1" class="module-tabs" role="tablist" :aria-label="`${heading}子功能`">
-            <button
-              v-for="tab in visibleTabs"
-              :key="tab.key"
-              type="button"
-              role="tab"
-              :aria-selected="activeTab === tab.key"
-              :class="{ active: activeTab === tab.key }"
-              @click="openTab(tab.key)"
-            >{{ tab.label }}</button>
-          </div>
+          <ModuleTabs :tabs="visibleTabs" :model-value="activeTab" :label="`${heading}子功能`"
+            :id-prefix="`admin-${activeModule.key}`" @update:model-value="openTab" />
           <div id="module-tab-actions" class="module-tab-actions" />
         </div>
-        <div class="route-content" :class="{ 'route-content--fixed': activeModule.key === 'models' }">
-          <router-view @status="setStatus" />
+        <div class="route-content">
+          <el-alert v-if="operationText" class="operation-feedback" :type="operationError ? 'error' : 'success'"
+            :title="operationText" show-icon @close="operationText = ''" />
+          <div :id="`admin-${activeModule.key}-panel`" class="module-panel" role="tabpanel"
+            :aria-labelledby="visibleTabs.length > 1 ? `admin-${activeModule.key}-tab-${activeTab}` : undefined" :aria-label="visibleTabs.length === 1 ? heading : undefined" tabindex="0">
+            <router-view @status="setStatus" />
+          </div>
         </div>
       </template>
     </main>
   </div>
+  </el-config-provider>
 </template>
 
 <style scoped>
@@ -232,8 +241,8 @@ else {
 .login-divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--font-caption); }
 .login-divider::before, .login-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
-.shell { display: grid; grid-template-columns: 230px 1fr; height: 100%; }
-aside { display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--line); padding: 16px; }
+.shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); height: 100%; }
+aside { overflow-y:auto; min-height:0; display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--line); padding: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--accent); color: var(--panel); }
 .side-menu { display: grid; gap: 10px; }
@@ -243,7 +252,7 @@ aside { display: flex; flex-direction: column; gap: 18px; border-right: 1px soli
 .nav-group button.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .privacy-note { margin-top: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--font-caption); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
-main { display: flex; flex-direction: column; min-height: 0; }
+main { min-width:0; display: flex; flex-direction: column; min-height: 0; }
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid var(--line); }
 .topbar h1 { margin: 0; font-size: var(--font-h3); }
 
@@ -251,9 +260,9 @@ main { display: flex; flex-direction: column; min-height: 0; }
 .admin-shell aside { background: var(--panel); border-right-color: var(--line); }
 .admin-shell main { background: var(--bg); color: var(--text); }
 .admin-shell .topbar { background: var(--panel); border-bottom-color: var(--line); }
-.module-navigation { display:flex; align-items:center; gap:16px; flex:none; min-width:0; margin:12px 22px 0; }
-.module-tabs { display: flex; gap: 4px; flex: 0 1 auto; min-width:0; padding: 4px; width: fit-content; max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); box-shadow: 0 3px 10px rgba(34,49,82,.04); }
-.module-tab-actions { min-width:0; margin-left:auto; flex-shrink:0; }
+.module-navigation { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; flex:none; min-width:0; margin:12px 24px 0; }
+.module-navigation:empty { display:none; }
+.module-tab-actions { display:flex; align-items:center; justify-content:flex-end; min-width:0; max-width:100%; margin-left:auto; flex:0 1 auto; }
 .module-tab-actions:empty { display:none; }
 .route-content { flex:1; min-height:0; overflow:auto; }
 .route-content.denied { display:grid; place-items:center; padding:24px; }
@@ -263,21 +272,23 @@ main { display: flex; flex-direction: column; min-height: 0; }
 .route-content.denied .hint { color: var(--muted); font-size: var(--font-body); margin:0; line-height:1.6; }
 .route-content--fixed { overflow:hidden; }
 .route-content--fixed > :deep(*) { height:100%; min-height:0; }
-.module-tabs, .side-menu { scrollbar-width: none; }
-.module-tabs::-webkit-scrollbar, .side-menu::-webkit-scrollbar { display: none; }
-.module-tabs button { flex: none; height: 34px; border: 0; border-radius: var(--radius-xs); padding: 0 15px; background: transparent; color: var(--muted); font: inherit; font-size: var(--font-caption); cursor: pointer; }
-.module-tabs button:hover { color: var(--text); background: var(--panel2); }
-.module-tabs button.active { background: var(--accent); color: var(--panel); font-weight: 600; box-shadow: 0 3px 8px rgba(79,109,245,.2); }
+.side-menu { scrollbar-width: thin; }
+.module-panel { min-width:0; min-height:0; }
+.route-content--fixed .module-panel { height:100%; }
+.operation-feedback { margin:16px 24px 0; width:auto; }
 
-@media (max-width: 720px) {
-  .shell { grid-template-columns: 1fr; }
+@media (max-width: 768px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows:auto minmax(0,1fr); }
+  .topbar { padding:12px 16px; gap:12px; }
+  .topbar .status { max-width:55%; font-size:12px; text-align:right; }
+  aside :deep(.deployment-info) { display:none; }
   aside { height: auto; flex-direction: column; align-items: stretch; gap: 10px; overflow: visible; }
   .side-menu { display: flex; width: 100%; overflow-x: auto; }
   .nav-group { display: flex; }
   .nav-group > p { display: none; }
   .nav-group button { width: auto; white-space: nowrap; }
   .privacy-note { display: none; }
-  .module-navigation { margin-inline:14px; flex-wrap:wrap; }
-  .module-tab-actions { width:100%; margin-left:0; overflow-x:auto; }
+  .module-navigation { margin-inline:16px; flex-wrap:wrap; }
+  .module-tab-actions { flex-basis:100%; margin-left:0; }
 }
 </style>

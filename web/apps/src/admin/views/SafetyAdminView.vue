@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onActivated, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -194,18 +197,14 @@ onActivated(() => void load());
 </script>
 
 <template>
-  <section class="content">
-    <div class="hero panel">
-      <div>
-        <div class="eyebrow">SAFETY · 家庭守护</div>
-        <h2>安全告警与紧急升级</h2>
-        <p>
+  <section class="content admin-page">
+    <PageHeader>
+      <template #description>
           critical 告警按 L1 全通道广播 → L2 推送重提醒 → L3 预授权联系人邮件升级；
           用户回复「知道了」或在下方确认即终止。第三方联系必须预授权并全程审计。
-        </p>
-      </div>
-      <el-button :loading="loading" @click="load">刷新</el-button>
-    </div>
+        </template>
+      <template #actions><el-button :loading="loading" @click="load">刷新</el-button></template>
+    </PageHeader>
 
     <div class="stats">
       <article class="switch-stat">
@@ -247,7 +246,7 @@ onActivated(() => void load());
           </el-select>
         </div>
       </div>
-      <el-table v-loading="loading" :data="visibleAlerts" empty-text="还没有安全告警" style="width:100%">
+      <DataTable v-loading="loading" :data="visibleAlerts" empty-text="还没有安全告警" style="width:100%">
         <el-table-column label="触发时间" width="170"><template #default="{ row }">{{ fmt(row.created_at) }}</template></el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -272,9 +271,9 @@ onActivated(() => void load());
             <span v-else>—</span>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
       <div class="pager">
-        <el-pagination
+        <TablePagination
           v-model:current-page="alertPage"
           v-model:page-size="alertPageSize"
           :total="alertTotal"
@@ -292,7 +291,7 @@ onActivated(() => void load());
         <div><h2>紧急联系人预授权</h2><p>授权即同意：危急告警长时间未确认时，系统会先告知你，再向该联系人发送邮件。</p></div>
         <el-button type="primary" size="small" @click="adding = true">添加预授权</el-button>
       </div>
-      <el-table v-loading="loading" :data="authorizations" empty-text="尚未配置预授权联系人" style="width:100%">
+      <DataTable v-loading="loading" :data="authorizations" empty-text="尚未配置预授权联系人" style="width:100%">
         <el-table-column prop="contact_name" label="联系人" min-width="140" />
         <el-table-column prop="destination" label="邮箱" min-width="200" />
         <el-table-column label="状态" width="100">
@@ -309,7 +308,7 @@ onActivated(() => void load());
             <span v-else>—</span>
           </template>
         </el-table-column>
-      </el-table>
+      </DataTable>
     </div>
 
     <el-dialog :model-value="adding" title="添加紧急联系人预授权" width="460px" @update:model-value="(value: boolean) => { if (!value) adding = false }">
@@ -333,14 +332,10 @@ onActivated(() => void load());
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
-.hero h2 { margin: 0; font-size: 16px; }
-.hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
 .filters .f-status { width: 130px; }
 @media (max-width: 768px) { .filters .f-status { width: 100%; } }
-.eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.stats article { display: grid; gap: 4px; padding: 15px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.stats article { display: grid; gap: 4px; padding: 15px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .stats span, .stats small { color: var(--muted); font-size: 11px; }
 .stats strong { font-size: 22px; }
 .switch-stat > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

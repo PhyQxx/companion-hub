@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import {
@@ -120,18 +121,14 @@ onMounted(loadData);
 </script>
 
 <template>
-  <section class="appearance-page" v-loading="loading">
-    <header class="hero">
-      <div>
-        <p class="eyebrow">APPEARANCE</p>
-        <h2>主题中心</h2>
-        <p>选择账户主题。保存后，已打开的聊天端会立即切换，其他终端将在下次加载时同步。</p>
-      </div>
-      <div class="sync-state">
+  <section class="appearance-page admin-page" v-loading="loading">
+    <PageHeader>
+      <template #description>选择账户主题。保存后，已打开的聊天端会立即切换，其他终端将在下次加载时同步。</template>
+      <template #actions><div class="sync-state">
         <span class="sync-dot" />
         <div><strong>账户同步</strong><small>服务端持久化</small></div>
-      </div>
-    </header>
+      </div></template>
+    </PageHeader>
 
     <div class="section-heading">
       <div><h3>内置主题</h3><p>主题只改变界面表现，不会影响人格、记忆或隐私策略。</p></div>

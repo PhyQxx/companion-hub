@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -58,13 +60,15 @@ interface LogsData {
 
 const data = ref<LogsData | null>(null);
 const loading = ref(false);
+const errorText = ref("");
 
 async function refresh() {
   loading.value = true;
+  errorText.value = "";
   try {
     data.value = await api.request<LogsData>("/api/v1/admin/dashboard/logs");
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    errorText.value = error instanceof Error ? error.message : "加载失败";
   } finally {
     loading.value = false;
   }
@@ -88,16 +92,17 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
-    <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
-    </div>
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="error" :closable="false" show-icon>
+      <el-button @click="refresh">重试</el-button>
+    </el-alert>
 
     <div v-if="data" v-loading="loading">
       <!-- Trace 与事件：合并 Tab 内堆叠展示 -->
       <div v-if="mode === 'traces'">
         <h4>决策 Trace</h4>
-        <el-table :data="data.traces" size="small">
+        <DataTable :data="data.traces" size="small">
           <el-table-column prop="id" label="ID" width="220"><template #default="{ row }"><code>{{ row.id.slice(0, 8) }}</code></template></el-table-column>
           <el-table-column prop="trigger_kind" label="触发源" width="140" />
           <el-table-column prop="decision" label="决策" width="100"><template #default="{ row }"><el-tag :type="decisionType(row.decision)" size="small">{{ row.decision }}</el-tag></template></el-table-column>
@@ -106,17 +111,17 @@ onMounted(refresh);
           <el-table-column prop="attention_score" label="关注度" width="90"><template #default="{ row }">{{ (row.attention_score * 100).toFixed(0) }}%</template></el-table-column>
           <el-table-column prop="model_name" label="模型" width="140" />
           <el-table-column prop="created_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
         <p class="hint">共 {{ data.trace_count }} 条决策记录</p>
         <h4 class="section-gap">事件日志</h4>
-        <el-table :data="data.events" size="small">
+        <DataTable :data="data.events" size="small">
           <el-table-column prop="event_id" label="Event ID" width="220"><template #default="{ row }"><code>{{ row.event_id.slice(0, 8) }}</code></template></el-table-column>
           <el-table-column prop="kind" label="类型" width="140" />
           <el-table-column prop="source_kind" label="来源" width="120" />
           <el-table-column prop="disposition" label="处置" width="100"><template #default="{ row }"><el-tag size="small">{{ row.disposition }}</el-tag></template></el-table-column>
           <el-table-column prop="privacy_level" label="隐私" width="70" />
           <el-table-column prop="occurred_at" label="发生时间" width="170"><template #default="{ row }">{{ new Date(row.occurred_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
         <p class="hint">共 {{ data.event_count }} 条事件记录</p>
       </div>
 
@@ -133,20 +138,20 @@ onMounted(refresh);
 
         <h4 class="section-gap">错误分析</h4>
         <h4>死信队列（{{ data.dead_letters.length }} 条最近）</h4>
-        <el-table :data="data.dead_letters" size="small" class="table-gap">
+        <DataTable :data="data.dead_letters" size="small" class="table-gap">
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="topic" label="Topic" width="180" />
           <el-table-column prop="error_code" label="错误码" width="140" />
           <el-table-column prop="attempts" label="重试" width="70" />
           <el-table-column prop="created_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
         <h4>设备命令失败（{{ data.command_errors.length }} 条最近）</h4>
-        <el-table :data="data.command_errors" size="small">
+        <DataTable :data="data.command_errors" size="small">
           <el-table-column prop="command" label="命令" width="160" />
           <el-table-column prop="status" label="状态" width="100"><template #default="{ row }"><el-tag type="danger" size="small">{{ row.status }}</el-tag></template></el-table-column>
           <el-table-column prop="reason_code" label="原因码" width="160" />
           <el-table-column prop="issued_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.issued_at).toLocaleString() }}</template></el-table-column>
-        </el-table>
+        </DataTable>
 
         <h4 class="section-gap">告警记录</h4>
         <el-empty description="告警系统需要专门的告警规则与通知渠道配置" />

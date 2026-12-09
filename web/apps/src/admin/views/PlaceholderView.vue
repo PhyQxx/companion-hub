@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
 import { computed } from "vue";
 import { adminModules } from "../admin-navigation";
 
@@ -16,13 +17,12 @@ const moduleNotes: Record<string, string[]> = {
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
+    <PageHeader />
     <article class="state-card">
       <div class="state-head">
         <div>
-          <span class="eyebrow">{{ currentModule.label }}</span>
-          <h2>{{ currentTab.label }}</h2>
-          <p>{{ currentTab.description }}</p>
+          <h3>功能接入状态</h3>
         </div>
         <el-tag type="info" effect="plain">待接入真实数据</el-tag>
       </div>
@@ -50,7 +50,6 @@ const moduleNotes: Record<string, string[]> = {
 .content { padding: 16px 22px 28px; overflow-y: auto; }
 .state-card { max-width: 920px; display: grid; gap: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .state-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-.eyebrow { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
 h2 { margin: 5px 0 7px; font-size: 18px; }
 .state-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .scope-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(240px, .8fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }

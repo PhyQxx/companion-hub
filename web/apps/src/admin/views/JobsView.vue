@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
+import TablePagination from "../components/ui/TablePagination.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { AdminApi } from "@aria/shared";
@@ -26,6 +29,8 @@ const emit = defineEmits<{ status: [text: string, error?: boolean] }>();
 
 const jobs = ref<JobItem[]>([]);
 const loading = ref(false);
+const errorText = ref("");
+const appliedFilters = ref({ status: "", kind: "" });
 const filterStatus = ref("");
 const filterKind = ref("");
 
@@ -76,20 +81,21 @@ const total = ref(0);
 
 async function loadJobs() {
   loading.value = true;
+  errorText.value = "";
   try {
     const params = new URLSearchParams({
       limit: String(pageSize.value),
       offset: String((page.value - 1) * pageSize.value),
     });
-    if (filterStatus.value) params.set("status", filterStatus.value);
-    if (filterKind.value) params.set("kind", filterKind.value);
+    if (appliedFilters.value.status) params.set("status", appliedFilters.value.status);
+    if (appliedFilters.value.kind) params.set("kind", appliedFilters.value.kind);
     const res = await api.request<{ jobs: JobItem[]; total: number }>(
       `/api/v1/admin/jobs?${params.toString()}`
     );
     jobs.value = res.jobs;
     total.value = res.total;
   } catch (e) {
-    emit("status", String(e), true);
+    errorText.value = e instanceof Error ? e.message : "任务加载失败";
   } finally {
     loading.value = false;
   }
@@ -99,7 +105,10 @@ function onPageChange() {
   void loadJobs();
 }
 
+function resetFilters() { filterStatus.value = ""; filterKind.value = ""; onFilterChange(); }
+function onSizeChange() { page.value = 1; void loadJobs(); }
 function onFilterChange() {
+  appliedFilters.value = { status: filterStatus.value, kind: filterKind.value.trim() };
   page.value = 1;
   void loadJobs();
 }
@@ -131,7 +140,9 @@ onMounted(loadJobs);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
+    <PageHeader />
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="error" :closable="false" show-icon><el-button @click="loadJobs">重试</el-button></el-alert>
     <div class="toolbar">
       <div class="stats-row">
         <div class="stat-card"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">总任务</span></div>
@@ -141,17 +152,17 @@ onMounted(loadJobs);
         <div class="stat-card"><span class="stat-num stat-num--success">{{ stats.succeeded }}</span><span class="stat-label">成功</span></div>
       </div>
       <div class="filters">
-        <el-select v-model="filterStatus" placeholder="状态筛选" clearable class="f-status" @change="onFilterChange">
+        <el-select v-model="filterStatus" placeholder="状态筛选" clearable class="f-status">
           <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
         <el-input v-model="filterKind" placeholder="类型筛选" clearable class="f-kind" @keyup.enter="onFilterChange" />
-        <el-button @click="onFilterChange">搜索</el-button>
-        <el-button type="primary" @click="loadJobs">刷新</el-button>
+        <el-button type="primary" @click="onFilterChange">查询</el-button><el-button @click="resetFilters">重置</el-button>
+        <el-button :loading="loading" @click="loadJobs">刷新</el-button>
         <el-button @click="expireLeases">清理过期租约</el-button>
       </div>
     </div>
 
-    <el-table :data="jobs" v-loading="loading" stripe empty-text="没有匹配的任务">
+    <DataTable :data="jobs" v-loading="loading" stripe empty-text="没有匹配的任务">
       <el-table-column prop="id" label="ID" width="200">
         <template #default="{ row }"><code class="id-code">{{ row.id.slice(0, 8) }}…</code></template>
       </el-table-column>
@@ -186,9 +197,9 @@ onMounted(loadJobs);
           <span v-else>—</span>
         </template>
       </el-table-column>
-    </el-table>
+    </DataTable>
     <div class="pager">
-      <el-pagination
+      <TablePagination
         v-model:current-page="page"
         v-model:page-size="pageSize"
         :total="total"
@@ -196,7 +207,7 @@ onMounted(loadJobs);
         layout="total, sizes, prev, pager, next, jumper"
         background
         @current-change="onPageChange"
-        @size-change="onPageChange"
+        @size-change="onSizeChange"
       />
     </div>
   </section>

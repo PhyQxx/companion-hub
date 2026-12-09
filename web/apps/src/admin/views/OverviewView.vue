@@ -69,7 +69,7 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="content">
+  <section class="content admin-page">
     <PageHeader
       title="运行概览"
       description="当前配置、人格、记忆、删除台账与语音链路的整体状态。"

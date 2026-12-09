@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import DataTable from "../components/ui/DataTable.vue";
 import { inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -17,6 +19,7 @@ interface VersionItem {
 
 const versions = ref<VersionItem[]>([]);
 const loading = ref(false);
+const errorText = ref("");
 
 const statusLabels: Record<string, string> = {
   draft: "草稿",
@@ -26,10 +29,11 @@ const statusLabels: Record<string, string> = {
 
 async function refresh() {
   loading.value = true;
+  errorText.value = "";
   try {
     versions.value = await api.request<VersionItem[]>("/api/v1/admin/config/versions");
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    errorText.value = error instanceof Error ? error.message : "加载失败";
   } finally {
     loading.value = false;
   }
@@ -45,11 +49,12 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
-    <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
-    </div>
-    <el-table :data="versions" v-loading="loading" style="width: 100%" size="small" empty-text="暂无版本记录">
+  <section class="content admin-page">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
+    <el-alert v-if="errorText" class="page-error" :title="errorText" type="error" :closable="false" show-icon>
+      <el-button @click="refresh">重试</el-button>
+    </el-alert>
+    <DataTable :data="versions" v-loading="loading" style="width: 100%" size="small" empty-text="暂无版本记录">
       <el-table-column prop="version" label="版本" width="80" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
@@ -77,7 +82,7 @@ onMounted(refresh);
           {{ row.rollback_from_version ? `v${row.rollback_from_version}` : "—" }}
         </template>
       </el-table-column>
-    </el-table>
+    </DataTable>
   </section>
 </template>
 

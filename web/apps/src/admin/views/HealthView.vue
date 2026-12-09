@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
 import { inject, onMounted, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 
@@ -66,10 +67,8 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section v-loading="loading" class="content">
-    <div class="toolbar">
-      <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
-    </div>
+  <section v-loading="loading" class="content admin-page">
+    <PageHeader><template #actions><el-button size="small" :loading="loading" @click="refresh">刷新</el-button></template></PageHeader>
     <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="load-error" />
     <el-empty v-if="!errorText && !health && !loading" description="暂无健康数据" />
     <div v-if="health" class="grid">
