@@ -108,7 +108,7 @@ onMounted(refresh);
           <el-table-column prop="created_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
         </el-table>
         <p class="hint">共 {{ data.trace_count }} 条决策记录</p>
-        <h4 style="margin-top: 20px;">事件日志</h4>
+        <h4 class="section-gap">事件日志</h4>
         <el-table :data="data.events" size="small">
           <el-table-column prop="event_id" label="Event ID" width="220"><template #default="{ row }"><code>{{ row.event_id.slice(0, 8) }}</code></template></el-table-column>
           <el-table-column prop="kind" label="类型" width="140" />
@@ -129,11 +129,11 @@ onMounted(refresh);
           <el-card shadow="never"><span>死信数</span><strong>{{ data.dead_letter_count }}</strong></el-card>
           <el-card shadow="never"><span>命令失败</span><strong>{{ data.command_error_count }}</strong></el-card>
         </div>
-        <el-alert title="性能分析需要更多指标采集（P50/P90 阶段耗时）" type="info" :closable="false" show-icon style="margin-top: 12px;" />
+        <el-alert title="性能分析需要更多指标采集（P50/P90 阶段耗时）" type="info" :closable="false" show-icon class="section-gap" />
 
-        <h4 style="margin-top: 20px;">错误分析</h4>
+        <h4 class="section-gap">错误分析</h4>
         <h4>死信队列（{{ data.dead_letters.length }} 条最近）</h4>
-        <el-table :data="data.dead_letters" size="small" style="margin-bottom: 16px;">
+        <el-table :data="data.dead_letters" size="small" class="table-gap">
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="topic" label="Topic" width="180" />
           <el-table-column prop="error_code" label="错误码" width="140" />
@@ -148,9 +148,9 @@ onMounted(refresh);
           <el-table-column prop="issued_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.issued_at).toLocaleString() }}</template></el-table-column>
         </el-table>
 
-        <h4 style="margin-top: 20px;">告警记录</h4>
+        <h4 class="section-gap">告警记录</h4>
         <el-empty description="告警系统需要专门的告警规则与通知渠道配置" />
-        <el-alert title="当前状态" type="info" :closable="false" show-icon style="margin-top: 12px;">
+        <el-alert title="当前状态" type="info" :closable="false" show-icon class="section-gap">
           <div>死信队列: {{ data.dead_letter_count }} 条</div>
           <div>命令失败: {{ data.command_error_count }} 条</div>
         </el-alert>
@@ -167,6 +167,11 @@ onMounted(refresh);
 .stats span { color: var(--muted); font-size: 12px; }
 .stats strong { font-size: 20px; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
-code { font-size: 11px; background: #f5f7fa; padding: 1px 4px; border-radius: 3px; }
-h4 { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+code { font-size: 11px; background: var(--panel2); padding: 1px 4px; border-radius: var(--radius-xs); }
+h4 { margin: 0 0 10px; font-size: var(--font-body-lg); color: var(--muted); }
+.section-gap { margin-top: var(--space-5); }
+.table-gap { margin-bottom: var(--space-4); }
+@media (max-width: 768px) {
+  .content { padding: 16px 16px 24px; }
+}
 </style>

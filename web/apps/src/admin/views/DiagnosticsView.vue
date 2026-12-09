@@ -27,9 +27,11 @@ const health = ref<HealthData | null>(null);
 const devices = ref<DeviceItem[]>([]);
 const voiceLatency = ref<VoiceLatencySummary | null>(null);
 const loading = ref(false);
+const errorText = ref<string | null>(null);
 
 async function refresh() {
   loading.value = true;
+  errorText.value = null;
   try {
     const [h, d, v] = await Promise.all([
       api.request<HealthData>("/healthz"),
@@ -40,7 +42,9 @@ async function refresh() {
     devices.value = d;
     voiceLatency.value = v;
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    const message = error instanceof Error ? error.message : "加载失败";
+    errorText.value = message;
+    emit("status", message, true);
   } finally {
     loading.value = false;
   }
@@ -65,10 +69,11 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
+  <section v-loading="loading" class="content">
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
     </div>
+    <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="load-error" />
 
     <div class="stats">
       <el-card shadow="never">
@@ -156,6 +161,7 @@ onMounted(refresh);
 
 <style scoped>
 .content { padding: 16px 22px 28px; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
+.load-error { margin-bottom: 0; }
 .hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .toolbar { display: flex; gap: 8px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
@@ -168,7 +174,7 @@ onMounted(refresh);
 .meta div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .meta dt { color: var(--muted); }
 .meta dd { margin: 0; font-weight: 600; }
-.meta .error { color: #f56c6c; }
+.meta .error { color: var(--danger); }
 .device-list { display: grid; gap: 8px; }
 .device-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
 .device-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

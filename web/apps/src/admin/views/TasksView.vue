@@ -182,28 +182,28 @@ onMounted(loadTasks);
     <div class="toolbar">
       <div class="stats-row">
         <div class="stat-card"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">总任务</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#409eff">{{ stats.active }}</span><span class="stat-label">待触发</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#e6a23c">{{ stats.firing }}</span><span class="stat-label">投递中</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#67c23a">{{ stats.done }}</span><span class="stat-label">已完成</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#909399">{{ stats.cancelled }}</span><span class="stat-label">已取消</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--accent">{{ stats.active }}</span><span class="stat-label">待触发</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--warning">{{ stats.firing }}</span><span class="stat-label">投递中</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--success">{{ stats.done }}</span><span class="stat-label">已完成</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--muted">{{ stats.cancelled }}</span><span class="stat-label">已取消</span></div>
       </div>
       <div class="filters">
-        <el-select v-model="filterStatus" placeholder="状态筛选" clearable style="width:130px" @change="onFilterChange">
+        <el-select v-model="filterStatus" placeholder="状态筛选" clearable class="f-status" @change="onFilterChange">
           <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-select v-model="filterKind" placeholder="类型筛选" clearable style="width:110px" @change="onFilterChange">
+        <el-select v-model="filterKind" placeholder="类型筛选" clearable class="f-kind" @change="onFilterChange">
           <el-option v-for="o in kindOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-select v-model="filterSource" placeholder="来源筛选" clearable style="width:120px" @change="onFilterChange">
+        <el-select v-model="filterSource" placeholder="来源筛选" clearable class="f-source" @change="onFilterChange">
           <el-option v-for="o in sourceOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-input v-model="filterQuery" placeholder="标题搜索" clearable style="width:180px" @keyup.enter="onFilterChange" />
+        <el-input v-model="filterQuery" placeholder="标题搜索" clearable class="f-query" @keyup.enter="onFilterChange" />
         <el-button @click="onFilterChange">搜索</el-button>
         <el-button type="primary" @click="loadTasks">刷新</el-button>
       </div>
     </div>
 
-    <el-table :data="tasks" v-loading="loading" stripe>
+    <el-table :data="tasks" v-loading="loading" stripe empty-text="没有匹配的任务">
       <el-table-column prop="title" label="标题" min-width="200" show-overflow-tooltip />
       <el-table-column label="类型" width="80">
         <template #default="{ row }">{{ kindLabel(row.kind) }}</template>
@@ -259,9 +259,20 @@ onMounted(loadTasks);
 .content { padding: 16px 22px 28px; overflow-y: auto; }
 .toolbar { display: grid; gap: 14px; margin-bottom: 16px; }
 .stats-row { display: flex; gap: 12px; flex-wrap: wrap; }
-.stat-card { min-width: 110px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: grid; gap: 4px; }
+.stat-card { min-width: 110px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); display: grid; gap: 4px; }
 .stat-num { font-size: 22px; font-weight: 700; color: var(--text); }
+.stat-num--accent { color: var(--accent); }
+.stat-num--warning { color: var(--el-color-warning); }
+.stat-num--success { color: var(--success); }
+.stat-num--muted { color: var(--muted); }
 .stat-label { font-size: 12px; color: var(--muted); }
 .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.filters .f-status { width: 130px; }
+.filters .f-kind { width: 110px; }
+.filters .f-source { width: 120px; }
+.filters .f-query { width: 180px; }
+@media (max-width: 768px) {
+  .filters .f-status, .filters .f-kind, .filters .f-source, .filters .f-query { width: 100%; }
+}
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
 </style>

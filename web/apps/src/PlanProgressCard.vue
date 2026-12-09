@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { PhX } from "@phosphor-icons/vue";
 import type { ActionPlanProgress } from "@aria/shared";
 
 const props = defineProps<{
@@ -78,9 +79,9 @@ const progressPercent = computed(() =>
         :disabled="stopping"
         @click="emit('stop')"
       >
-        {{ stopping ? "停止中…" : "■ 停止" }}
+        {{ stopping ? "停止中…" : "停止" }}
       </button>
-      <button v-else-if="finished" class="plan-dismiss" aria-label="关闭" @click="emit('dismiss')">✕</button>
+      <button v-else-if="finished" class="plan-dismiss" aria-label="关闭" @click="emit('dismiss')"><PhX /></button>
     </header>
 
     <p v-if="pending" class="plan-hint">请核对以下动作和参数。有效期至 {{ new Date(plan.expires_at).toLocaleTimeString() }}；确认后才会执行。</p>
@@ -118,29 +119,29 @@ const progressPercent = computed(() =>
 .plan-head { flex-wrap: wrap; display: flex; align-items: center; gap: 10px; }
 .plan-title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
 .plan-title strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plan-status { white-space: nowrap; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #4453c9; }
-.plan-status[data-status="completed"] { background: #e8f5e9; color: #2e7d32; }
-.plan-status[data-status="failed"], .plan-status[data-status="cancelled"] { background: #fdecea; color: #c0392b; }
-.plan-status[data-status="executing"] { background: #fff7e0; color: #b7791f; }
-.plan-stopping { font-size: 11px; color: #b7791f; }
+.plan-status { white-space: nowrap; font-size: 11px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--info-bg); color: var(--info-text); }
+.plan-status[data-status="completed"] { background: var(--success-bg); color: var(--success-text); }
+.plan-status[data-status="failed"], .plan-status[data-status="cancelled"] { background: var(--danger-bg); color: var(--danger-text); }
+.plan-status[data-status="executing"] { background: var(--warning-bg); color: var(--warning-text); }
+.plan-stopping { font-size: 11px; color: var(--warning-text); }
 .plan-stop, .plan-dismiss {
-  border: 1px solid var(--line); background: #fff; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius-sm);
   padding: 4px 12px; font-size: 12px; cursor: pointer;
 }
-.plan-stop { color: #c0392b; border-color: #f0c4bd; font-weight: 600; }
+.plan-stop { color: var(--danger-text); border-color: var(--danger-border); font-weight: 600; }
 .plan-stop:disabled { opacity: 0.6; cursor: default; }
 .plan-progress { display: flex; align-items: center; gap: 10px; }
-.plan-bar { flex: 1; height: 6px; border-radius: 999px; background: #edf0f7; overflow: hidden; }
-.plan-bar i { display: block; height: 100%; background: #4453c9; transition: width 0.3s ease; }
+.plan-bar { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--panel2); overflow: hidden; }
+.plan-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s ease; }
 .plan-progress small { color: var(--muted); font-size: 11px; }
 .plan-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .plan-steps li {
   display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto auto;
   gap: 8px; align-items: center; font-size: 12px; padding: 4px 6px; border-radius: 6px;
 }
-.plan-steps li[data-status="executing"] { background: #fff7e0; }
-.plan-steps li[data-status="completed"] .step-status { color: #2e7d32; }
-.plan-steps li[data-status="failed"], .plan-steps li[data-status="cancelled"] { color: #c0392b; }
+.plan-steps li[data-status="executing"] { background: var(--warning-bg); }
+.plan-steps li[data-status="completed"] .step-status { color: var(--success-text); }
+.plan-steps li[data-status="failed"], .plan-steps li[data-status="cancelled"] { color: var(--danger-text); }
 .step-pos { color: var(--muted); }
 .step-name { font-family: ui-monospace, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-risk, .step-verification, .step-status { color: var(--muted); font-size: 11px; }

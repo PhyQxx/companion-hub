@@ -52,7 +52,7 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
+  <section v-loading="loading" class="content">
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
       <el-tag type="info">部分数据来自分散端点，统一聚合 API 后续补充</el-tag>

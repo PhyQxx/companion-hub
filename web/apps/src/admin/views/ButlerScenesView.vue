@@ -155,12 +155,12 @@ onMounted(load);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, #fff 0%, #f1f5ff 100%); }
+.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
 .hero h2, .panel h2 { margin: 0; font-size: 16px; }
 .hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
 .eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .muted { color: var(--muted); font-size: 12px; }
 .steps { display: flex; gap: 6px; flex-wrap: wrap; }
-.step-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid #dfe5f1; border-radius: 6px; background: #f8fafd; font-size: 11px; }
+.step-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--panel2); font-size: 11px; }
 .step-chip small { color: var(--muted); font-size: 10px; }
 </style>

@@ -9,18 +9,44 @@
   --muted: #68748a;
   --accent: #4f6df5;
   --danger: #e24b54;
-  --el-color-primary: #4f6df5;
-  --el-color-success: #26b873;
+  /* Element Plus 主题：全部引用语义变量，深浅色由 shared THEME_TOKENS 注入切换。
+     --ep-mix 为 EP 色阶混合基色（浅色混白、深色混深底），见 THEME_TOKENS。 */
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--accent) 70%, var(--ep-mix, #fff));
+  --el-color-primary-light-5: color-mix(in srgb, var(--accent) 50%, var(--ep-mix, #fff));
+  --el-color-primary-light-7: color-mix(in srgb, var(--accent) 30%, var(--ep-mix, #fff));
+  --el-color-primary-light-8: color-mix(in srgb, var(--accent) 20%, var(--ep-mix, #fff));
+  --el-color-primary-light-9: color-mix(in srgb, var(--accent) 10%, var(--ep-mix, #fff));
+  --el-color-primary-dark-2: color-mix(in srgb, var(--accent) 80%, #000);
+  --el-color-success: var(--success);
+  --el-color-success-light-3: color-mix(in srgb, var(--success) 70%, var(--ep-mix, #fff));
+  --el-color-success-light-5: color-mix(in srgb, var(--success) 50%, var(--ep-mix, #fff));
+  --el-color-success-light-7: color-mix(in srgb, var(--success) 30%, var(--ep-mix, #fff));
+  --el-color-success-light-8: color-mix(in srgb, var(--success) 20%, var(--ep-mix, #fff));
+  --el-color-success-light-9: color-mix(in srgb, var(--success) 10%, var(--ep-mix, #fff));
+  --el-color-success-dark-2: color-mix(in srgb, var(--success) 80%, #000);
   --el-color-warning: #d89a2b;
-  --el-color-danger: #e24b54;
-  --el-border-color: #e3e8f2;
-  --el-border-color-light: #edf0f6;
-  --el-fill-color-light: #f7f9fd;
-  --el-bg-color: #ffffff;
-  --el-text-color-primary: #172033;
-  --el-text-color-regular: #455168;
-  --el-text-color-secondary: #68748a;
-  --el-border-radius-base: 8px;
+  --el-color-danger: var(--danger);
+  --el-color-danger-light-3: color-mix(in srgb, var(--danger) 70%, var(--ep-mix, #fff));
+  --el-color-danger-light-5: color-mix(in srgb, var(--danger) 50%, var(--ep-mix, #fff));
+  --el-color-danger-light-7: color-mix(in srgb, var(--danger) 30%, var(--ep-mix, #fff));
+  --el-color-danger-light-8: color-mix(in srgb, var(--danger) 20%, var(--ep-mix, #fff));
+  --el-color-danger-light-9: color-mix(in srgb, var(--danger) 10%, var(--ep-mix, #fff));
+  --el-color-danger-dark-2: color-mix(in srgb, var(--danger) 80%, #000);
+  --el-color-error: var(--danger);
+  --el-border-color: var(--line);
+  --el-border-color-light: color-mix(in srgb, var(--line) 60%, var(--panel));
+  --el-border-color-lighter: color-mix(in srgb, var(--line) 40%, var(--panel));
+  --el-fill-color-light: var(--panel2, #f7f9fd);
+  --el-bg-color: var(--panel);
+  --el-bg-color-overlay: var(--panel);
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text);
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: var(--muted);
+  --el-mask-color: rgba(23, 32, 51, 0.45);
+  --el-border-radius-base: var(--radius-sm, 8px);
+  --el-border-radius-small: var(--radius-xs, 6px);
 }
 
 .admin-shell {

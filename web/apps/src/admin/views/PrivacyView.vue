@@ -70,14 +70,14 @@ onMounted(refresh);
           <el-card shadow="never"><span>消息</span><strong>{{ data.total_messages }}</strong></el-card>
           <el-card shadow="never"><span>记忆</span><strong>{{ data.total_memories }}</strong></el-card>
         </div>
-        <el-table :data="data.summary" size="small" style="margin-top: 12px;">
+        <el-table :data="data.summary" size="small" class="section-gap">
           <el-table-column prop="level" label="隐私等级" width="100"><template #default="{ row }"><el-tag :type="row.level === 'L2' ? 'danger' : row.level === 'L1' ? 'warning' : 'success'" size="small">{{ row.level }}</el-tag></template></el-table-column>
           <el-table-column prop="event_count" label="事件" width="100" />
           <el-table-column prop="message_count" label="消息" width="100" />
           <el-table-column prop="memory_count" label="记忆" width="100" />
           <el-table-column prop="timeline_count" label="时间线" width="100" />
         </el-table>
-        <el-card shadow="never" style="margin-top: 12px;">
+        <el-card shadow="never" class="section-gap">
           <template #header><span>数据生命周期</span></template>
           <div class="flow">
             <div class="flow-step"><el-tag type="success">采集</el-tag><span>事件 (event) → 消息 (message)</span></div>
@@ -86,7 +86,7 @@ onMounted(refresh);
             <div class="flow-step"><el-tag type="danger">删除</el-tag><span>用户请求 → 删除台账 → 跨存储清理</span></div>
           </div>
         </el-card>
-        <el-alert title="详细流向图需要后续实现" type="info" :closable="false" show-icon style="margin-top: 12px;" />
+        <el-alert title="详细流向图需要后续实现" type="info" :closable="false" show-icon class="section-gap" />
       </div>
 
       <!-- 外发与操作审计：合并 Tab -->
@@ -100,8 +100,8 @@ onMounted(refresh);
           <el-table-column prop="created_at" label="时间" width="170"><template #default="{ row }">{{ new Date(row.created_at).toLocaleString() }}</template></el-table-column>
         </el-table>
 
-        <h4 style="margin-top: 20px;">操作审计</h4>
-        <el-table :data="data.operations" size="small" style="margin-top: 12px;">
+        <h4 class="section-gap">操作审计</h4>
+        <el-table :data="data.operations" size="small" class="table-gap">
           <el-table-column type="index" label="#" width="48" />
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="kind" label="类型" width="120"><template #default="{ row }"><el-tag size="small">{{ row.kind }}</el-tag></template></el-table-column>
@@ -123,7 +123,7 @@ onMounted(refresh);
             <div><dt>外发审计</dt><dd>主动推送渠道记录</dd></div>
           </div>
         </el-card>
-        <el-alert title="Canary 检测与策略配置表单后续补充" type="info" :closable="false" show-icon style="margin-top: 12px;" />
+        <el-alert title="Canary 检测与策略配置表单后续补充" type="info" :closable="false" show-icon class="section-gap" />
       </div>
     </div>
   </section>
@@ -142,5 +142,11 @@ onMounted(refresh);
 .meta div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .meta dt { color: var(--muted); }
 .meta dd { margin: 0; font-weight: 600; }
-code { font-size: 11px; background: #f5f7fa; padding: 1px 4px; border-radius: 3px; }
+code { font-size: 11px; background: var(--panel2); padding: 1px 4px; border-radius: var(--radius-xs); }
+h4 { margin: 0 0 10px; font-size: var(--font-body-lg); color: var(--muted); }
+.section-gap { margin-top: var(--space-4); }
+.table-gap { margin-top: var(--space-4); }
+@media (max-width: 768px) {
+  .content { padding: 16px 16px 24px; }
+}
 </style>

@@ -119,6 +119,11 @@ const THEME_TOKENS = {
     "--accent-soft": "#eef2ff", "--message-user-bg": "#4864dc", "--danger": "#e24b54", "--success": "#26b873",
     "--shadow": "0 8px 24px rgba(36, 50, 82, 0.06)", "--stage-from": "#f7eef0",
     "--stage-to": "#eef2ff", "--color-scheme": "light",
+    "--success-bg": "#e9f8f0", "--success-border": "#bfe8d2", "--success-text": "#168e59",
+    "--warning-bg": "#fff7e0", "--warning-border": "#efdba8", "--warning-text": "#8a5a12",
+    "--danger-bg": "#fdecea", "--danger-border": "#f0c4bd", "--danger-text": "#c0392b",
+    "--info-bg": "#eef2ff", "--info-border": "#d7def0", "--info-text": "#44516a",
+    "--ep-mix": "#ffffff",
   },
   "midnight-violet": {
     "--bg": "#0c0e15", "--panel": "#141824", "--panel2": "#1a1f2d", "--control": "#10131d",
@@ -126,6 +131,11 @@ const THEME_TOKENS = {
     "--accent-soft": "#202944", "--message-user-bg": "#5264cc", "--danger": "#f08da2", "--success": "#6ee7b7",
     "--shadow": "0 16px 36px rgba(0, 0, 0, 0.24)", "--stage-from": "#282035",
     "--stage-to": "#171923", "--color-scheme": "dark",
+    "--success-bg": "rgba(110, 231, 183, 0.12)", "--success-border": "rgba(110, 231, 183, 0.35)", "--success-text": "#6ee7b7",
+    "--warning-bg": "rgba(242, 192, 120, 0.12)", "--warning-border": "rgba(242, 192, 120, 0.35)", "--warning-text": "#f2c078",
+    "--danger-bg": "rgba(240, 141, 162, 0.12)", "--danger-border": "rgba(240, 141, 162, 0.35)", "--danger-text": "#f08da2",
+    "--info-bg": "#202944", "--info-border": "#3a466b", "--info-text": "#aebadf",
+    "--ep-mix": "#0c0e15",
   },
 } as const;
 

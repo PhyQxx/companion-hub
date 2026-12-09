@@ -12,6 +12,7 @@ import ChatSidebar from "./ChatSidebar.vue";
 import ChatMessages from "./ChatMessages.vue";
 import ChatComposer from "./ChatComposer.vue";
 import ChatAvatar from "./ChatAvatar.vue";
+import { PhList } from "@phosphor-icons/vue";
 import { useChatSocket } from "./composables/useChatSocket";
 import { useVoice, type StreamingState } from "./composables/useVoice";
 import { useAuth } from "./composables/useAuth";
@@ -404,7 +405,7 @@ onBeforeUnmount(() => {
 
     <main>
       <header class="mobile-topbar">
-        <button class="mobile-icon-button" type="button" aria-label="打开会话列表" @click="mobileConversationsOpen = true">☰</button>
+        <button class="mobile-icon-button" type="button" aria-label="打开会话列表" @click="mobileConversationsOpen = true"><PhList /></button>
         <div class="mobile-title">
           <strong>{{ personaMeta?.name ?? '助手' }}</strong>
           <small :class="{ offline: !networkOnline }">{{ !networkOnline ? '离线' : socketReady ? '在线' : '连接中' }}</small>
@@ -485,7 +486,7 @@ main { grid-area:chat; display:grid; grid-template-rows:minmax(0,1fr) auto; min-
   main { height:100%; grid-template-rows:auto minmax(0,1fr) auto; }
   .mobile-topbar { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:10px; min-height:calc(56px + env(safe-area-inset-top)); padding:env(safe-area-inset-top) 10px 0; border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--panel) 94%,transparent); backdrop-filter:blur(18px); z-index:3; }
   .mobile-icon-button,.mobile-avatar-button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-color:transparent; background:transparent; font-size:20px; }
-  .mobile-avatar-button { overflow:hidden; border-color:var(--line); border-radius:50%; color:#fff; background:linear-gradient(135deg,#f2b6aa,#8d79cf); font-size:15px; font-weight:700; }
+  .mobile-avatar-button { overflow:hidden; border-color:var(--line); border-radius:50%; color:#fff; background:var(--avatar-gradient); font-size:15px; font-weight:700; }
   .mobile-avatar-button img { width:100%; height:100%; object-fit:cover; }
   .mobile-title { display:grid; min-width:0; text-align:center; }
   .mobile-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; }

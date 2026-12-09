@@ -21,11 +21,11 @@ const LEVELS = [
 ];
 
 function levelColor(line: string): string {
-  if (line.includes("[ERROR]") || line.includes(" CRITICAL ")) return "#f56c6c";
-  if (line.includes("[WARNING]") || line.includes("[WARN]")) return "#e6a23c";
-  if (line.includes("[DEBUG]")) return "#909399";
-  if (line.includes("[INFO]")) return "#67c23a";
-  return "#c0c4cc";
+  if (line.includes("[ERROR]") || line.includes(" CRITICAL ")) return "var(--danger)";
+  if (line.includes("[WARNING]") || line.includes("[WARN]")) return "var(--el-color-warning)";
+  if (line.includes("[DEBUG]")) return "var(--muted)";
+  if (line.includes("[INFO]")) return "var(--success)";
+  return "var(--text)";
 }
 
 function levelMatch(line: string, level: string): boolean {
@@ -173,5 +173,5 @@ onUnmounted(disconnect);
   min-height: 0;
 }
 .line { padding: 1px 0; }
-.empty { color: #606266; font-style: italic; padding: 20px 0; text-align: center; }
+.empty { color: var(--muted); font-style: italic; padding: 20px 0; text-align: center; }
 </style>

@@ -3,7 +3,10 @@ import { computed, inject, onMounted, reactive, ref } from "vue";
 import { AdminApi } from "@aria/shared";
 import { ElMessageBox } from "element-plus";
 import { useRoute } from "vue-router";
+import { PhStar, PhX } from "@phosphor-icons/vue";
 import ProactiveTopicsView from "./ProactiveTopicsView.vue";
+import StateView from "../components/ui/StateView.vue";
+import StatCard from "../components/ui/StatCard.vue";
 
 interface PersonaConfig {
   schema_version: number;
@@ -35,6 +38,12 @@ const activeTab = computed(() => String(route.query.tab ?? "profile"));
 const emit = defineEmits<{ status: [text: string, error?: boolean] }>();
 
 const current = ref<{ version: number; published_at: string; persona: PersonaConfig } | null>(null);
+const loading = ref(false);
+const errorText = ref<string | null>(null);
+// 表单校验：名称必填；其余字段按需补充
+const rules = {
+  name: [{ required: true, message: "请填写角色名称", trigger: "blur" }],
+};
 const versions = ref<VersionRow[]>([]);
 const form = reactive<PersonaConfig>({
   schema_version: 1,
@@ -99,7 +108,16 @@ function setMapping(key: string, value: string) {
   else delete current[key];
   expressionMapText.value = JSON.stringify(current, null, 2);
 }
-function removeCustomEmotion(key: string) {
+async function removeCustomEmotion(key: string) {
+  try {
+    await ElMessageBox.confirm(`移除自定义情绪「${key}」的映射？`, "确认移除", {
+      type: "warning",
+      confirmButtonText: "移除",
+      cancelButtonText: "取消",
+    });
+  } catch {
+    return;
+  }
   setMapping(key, "");
 }
 function fillIdentityMappings() {
@@ -135,6 +153,8 @@ const profileFields: Array<{ key: string; label: string; placeholder: string }> 
 const profileValues = reactive<Record<string, string>>({});
 
 async function load() {
+  loading.value = true;
+  errorText.value = null;
   try {
     const [snapshot, history] = await Promise.all([
       api.request<typeof current.value>("/api/v1/admin/personas/current"),
@@ -149,7 +169,11 @@ async function load() {
       profileValues[field.key] = snapshot?.persona?.profile?.[field.key] ?? "";
     }
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    const message = error instanceof Error ? error.message : "加载失败";
+    errorText.value = message;
+    emit("status", message, true);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -244,24 +268,28 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="content" v-if="current">
+  <section class="content">
+    <StateView :loading="loading" :error="errorText" empty-text="暂无人格配置，请先保存草稿" @retry="load">
+      <template v-if="current">
     <div class="stats">
-      <article><span>当前版本</span><strong>v{{ current.version }}</strong></article>
-      <article><span>角色名称</span><strong>{{ form.name }}</strong></article>
-      <article><span>默认情绪</span><strong>{{ emotionLabels[form.default_emotion] ?? form.default_emotion }}</strong></article>
+      <StatCard label="当前版本" :value="`v${current.version}`" />
+      <StatCard label="角色名称" :value="form.name || '—'" />
+      <StatCard label="默认情绪" :value="emotionLabels[form.default_emotion] ?? form.default_emotion" />
     </div>
 
     <div v-if="activeTab !== 'versions'" class="panel">
       <h2>人格定义</h2>
       <p class="hint">保存只产生草稿，发布后才会用于新对话轮次。</p>
       <div class="fields">
-        <label v-if="activeTab === 'profile'">名称<el-input v-model="form.name" maxlength="80" show-word-limit /></label>
-        <label v-if="activeTab === 'profile'" class="wide">身份定位<el-input v-model="form.identity" type="textarea" :rows="3" /></label>
-        <label v-if="activeTab === 'style'" class="wide">核心提示词<el-input v-model="form.system_prompt" type="textarea" :rows="6" /></label>
-        <label v-if="activeTab === 'style'">表达风格<el-input v-model="form.speaking_style" type="textarea" :rows="3" /></label>
-        <label v-if="activeTab === 'profile'">与用户的关系<el-input v-model="form.relationship" type="textarea" :rows="3" /></label>
-        <label v-if="activeTab === 'boundaries'" class="wide">行为边界（每行一条）<el-input v-model="boundariesText" type="textarea" :rows="8" /></label>
-        <label v-if="activeTab === 'style' || activeTab === 'motion'">声音配置标识<el-input v-model="form.voice_profile" placeholder="可选" /></label>
+        <el-form :model="form" :rules="rules" label-position="top" class="fields-form" @submit.prevent>
+          <el-form-item v-if="activeTab === 'profile'" label="名称" prop="name"><el-input v-model="form.name" maxlength="80" show-word-limit /></el-form-item>
+          <el-form-item v-if="activeTab === 'profile'" label="身份定位" class="wide"><el-input v-model="form.identity" type="textarea" :rows="3" /></el-form-item>
+          <el-form-item v-if="activeTab === 'style'" label="核心提示词" class="wide"><el-input v-model="form.system_prompt" type="textarea" :rows="6" /></el-form-item>
+          <el-form-item v-if="activeTab === 'style'" label="表达风格"><el-input v-model="form.speaking_style" type="textarea" :rows="3" /></el-form-item>
+          <el-form-item v-if="activeTab === 'profile'" label="与用户的关系"><el-input v-model="form.relationship" type="textarea" :rows="3" /></el-form-item>
+          <el-form-item v-if="activeTab === 'boundaries'" label="行为边界（每行一条）" class="wide"><el-input v-model="boundariesText" type="textarea" :rows="8" /></el-form-item>
+          <el-form-item v-if="activeTab === 'style' || activeTab === 'motion'" label="声音配置标识"><el-input v-model="form.voice_profile" placeholder="可选" /></el-form-item>
+        </el-form>
       </div>
       <div v-if="activeTab === 'motion'" class="motion-section">
         <div class="motion-head">
@@ -292,9 +320,10 @@ onMounted(load);
               <button
                 type="button"
                 class="emotion-star"
+                :aria-label="form.default_emotion === meta.key ? '当前默认情绪' : '设为默认情绪'"
                 :title="form.default_emotion === meta.key ? '当前默认情绪' : '设为默认情绪'"
                 @click="form.default_emotion = meta.key"
-              >{{ form.default_emotion === meta.key ? "★" : "☆" }}</button>
+              ><PhStar :weight="form.default_emotion === meta.key ? 'fill' : 'regular'" /></button>
             </header>
             <el-input
               :model-value="visualMap[meta.key] ?? ''"
@@ -312,9 +341,10 @@ onMounted(load);
               v-if="meta.custom"
               type="button"
               class="emotion-remove"
+              aria-label="移除该自定义情绪"
               title="移除该自定义情绪"
               @click="removeCustomEmotion(meta.key)"
-            >✕</button>
+            ><PhX /></button>
           </article>
         </div>
         <template v-else>
@@ -348,21 +378,22 @@ onMounted(load);
         <el-table-column label="操作" width="150"><template #default="{ row }"><el-button v-if="row.status === 'draft'" type="primary" size="small" @click="publish(row.version)">发布</el-button><el-button v-else size="small" @click="rollback(row.version)">回滚到此版</el-button></template></el-table-column>
       </el-table>
     </div>
+      </template>
+    </StateView>
   </section>
 </template>
 
 <style scoped>
 .content { padding: 20px 24px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stats article { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 4px; }
-.stats span { color: var(--muted); font-size: 12px; }
-.stats strong { font-size: 18px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 .panel h2 { margin: 0; font-size: 15px; }
 .hint { color: var(--muted); font-size: 12px; margin: 0; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.fields .wide { grid-column: 1 / -1; }
-.fields label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.fields-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fields-form :deep(.el-form-item.wide) { grid-column: 1 / -1; }
+.fields-form :deep(.el-form-item) { margin-bottom: 0; }
+.fields-form :deep(.el-form-item__label) { color: var(--muted); font-size: var(--font-body-sm); }
 .profile-section { display: grid; gap: 8px; padding-top: 4px; border-top: 1px dashed var(--line); }
 .profile-section h3 { margin: 0; font-size: 13px; }
 .profile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -381,7 +412,7 @@ onMounted(load);
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--emotion-color) 8%, #fff), #fff);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--emotion-color) 8%, var(--panel)), var(--panel));
 }
 .emotion-card.is-default { border-color: var(--emotion-color); box-shadow: inset 0 0 0 1px var(--emotion-color); }
 .emotion-card.is-unmapped { border-style: dashed; opacity: 0.78; }
@@ -390,9 +421,9 @@ onMounted(load);
 .emotion-names { flex: 1; display: grid; line-height: 1.25; }
 .emotion-names strong { font-size: 13px; }
 .emotion-names small { color: var(--muted); font-size: 10px; font-family: ui-monospace, monospace; }
-.emotion-star { border: none; background: none; cursor: pointer; padding: 2px 4px; font-size: 15px; color: #c9ced9; }
-.emotion-star:hover { color: #e8a23d; }
-.emotion-card.is-default .emotion-star { color: #e8a23d; }
+.emotion-star { display: grid; place-items: center; border: none; background: none; cursor: pointer; padding: 2px; font-size: 15px; color: var(--line); }
+.emotion-star:hover { color: var(--el-color-warning); }
+.emotion-card.is-default .emotion-star { color: var(--el-color-warning); }
 .emotion-remove {
   position: absolute;
   top: 6px;
@@ -403,8 +434,9 @@ onMounted(load);
   border-radius: 50%;
   background: var(--line);
   color: var(--muted);
-  font-size: 10px;
-  line-height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
   cursor: pointer;
 }
 .emotion-remove:hover { background: var(--danger); color: #fff; }
@@ -414,17 +446,13 @@ onMounted(load);
 .flow-chip {
   padding: 1px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--emotion-color) 14%, #fff);
-  color: color-mix(in srgb, var(--emotion-color) 70%, #000);
+  background: color-mix(in srgb, var(--emotion-color) 14%, var(--panel));
+  color: color-mix(in srgb, var(--emotion-color) 70%, var(--text));
   font-family: ui-monospace, monospace;
   font-size: 11px;
   word-break: break-all;
 }
 .flow-none { color: var(--muted); }
-small { color: var(--muted); display: block; font-size: 11px; }
-.status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; border: 1px solid; }
-.status.published { color: #168e59; border-color: #bfe8d2; background: #e9f8f0; }
-.status.draft { color: #f2c078; border-color: #6b5325; background: #2a2113; }
-.status.superseded { color: #6f63a8; border-color: #dcd7f2; background: #f1effb; }
-@media (max-width: 720px) { .fields { grid-template-columns: 1fr; } .profile-grid { grid-template-columns: 1fr; } }
+small { color: var(--muted); display: block; font-size: var(--font-caption); }
+@media (max-width: 720px) { .fields, .fields-form { grid-template-columns: 1fr; } .profile-grid { grid-template-columns: 1fr; } }
 </style>

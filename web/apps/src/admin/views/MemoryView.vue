@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, reactive, ref } from "vue";
 import { AdminApi } from "@aria/shared";
+import { PhArrowRight, PhPushPin, PhWarning } from "@phosphor-icons/vue";
+import StateView from "../components/ui/StateView.vue";
+import StatCard from "../components/ui/StatCard.vue";
 
 const props = withDefaults(defineProps<{ mode?: string }>(), { mode: "library" });
 import { ElMessageBox } from "element-plus";
@@ -142,6 +145,8 @@ const statusLabels: Record<string, string> = {
 };
 
 const memories = ref<MemoryItem[]>([]);
+const loading = ref(false);
+const errorText = ref<string | null>(null);
 const selectedMemories = ref<MemoryItem[]>([]);
 const deleting = ref(false);
 const memoryTable = ref<{ clearSelection: () => void }>();
@@ -225,6 +230,8 @@ const fmt = (value: string | null) => (value ? new Date(value).toLocaleString() 
 
 /** 并行拉取列表、四类统计与台账；统计读 total 不再整表下载 */
 async function load() {
+  loading.value = true;
+  errorText.value = null;
   clearSelection();
   try {
     const [page, active, conflict, archived, ledgerPageData, embedding, tiers, quality] =
@@ -264,7 +271,11 @@ async function load() {
     ledger.value = ledgerPageData.items;
     ledgerTotal.value = ledgerPageData.total;
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    const message = error instanceof Error ? error.message : "加载失败";
+    errorText.value = message;
+    emit("status", message, true);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -505,33 +516,28 @@ onMounted(load);
 
 <template>
   <section class="content">
+    <StateView :loading="loading" :error="errorText" empty-text="暂无记忆数据" @retry="load">
     <div class="stats">
-      <article><span>活跃记忆</span><strong>{{ stats.active }}</strong></article>
-      <article><span>待裁决冲突</span><strong>{{ stats.conflict }}</strong></article>
-      <article><span>已归档</span><strong>{{ stats.archived }}</strong></article>
-      <article><span>删除台账</span><strong>{{ stats.deleted }}</strong></article>
-      <article v-if="embeddingStatus">
-        <span>嵌入索引{{ embeddingStatus.pending_version ? '（回填中）' : '' }}</span>
-        <strong>{{ embeddingStatus.version }}</strong>
-        <span>
-          {{ embeddingStatus.pending_version
-            ? `待回填 ${embeddingStatus.pending_stale_rows ?? embeddingStatus.stale_rows ?? 0}/${embeddingStatus.total_rows} 条`
-            : `版本落后 ${embeddingStatus.stale_rows ?? 0}/${embeddingStatus.total_rows} 条` }}
-        </span>
-      </article>
-      <article v-if="initialTierText">
-        <span>AI 初始定级</span>
-        <strong>{{ initialTierText }}</strong>
-      </article>
-      <article v-if="qualityStats">
-        <span>维护健康</span>
-        <strong>降级积压 {{ qualityStats.decay_backlog }}</strong>
-        <span>待唤醒 {{ qualityStats.pending_wakes }} · 近7天唤醒 {{ qualityStats.periodic_wake_events_7d }}</span>
-      </article>
-      <article v-if="extractionSummary">
-        <span>提取任务</span>
-        <strong>{{ extractionSummary }}</strong>
-      </article>
+      <StatCard label="活跃记忆" :value="stats.active" />
+      <StatCard label="待裁决冲突" :value="stats.conflict" />
+      <StatCard label="已归档" :value="stats.archived" />
+      <StatCard label="删除台账" :value="stats.deleted" />
+      <StatCard
+        v-if="embeddingStatus"
+        :label="`嵌入索引${embeddingStatus.pending_version ? '（回填中）' : ''}`"
+        :value="embeddingStatus.version"
+        :hint="embeddingStatus.pending_version
+          ? `待回填 ${embeddingStatus.pending_stale_rows ?? embeddingStatus.stale_rows ?? 0}/${embeddingStatus.total_rows} 条`
+          : `版本落后 ${embeddingStatus.stale_rows ?? 0}/${embeddingStatus.total_rows} 条`"
+      />
+      <StatCard v-if="initialTierText" label="AI 初始定级" :value="initialTierText" />
+      <StatCard
+        v-if="qualityStats"
+        label="维护健康"
+        :value="`降级积压 ${qualityStats.decay_backlog}`"
+        :hint="`待唤醒 ${qualityStats.pending_wakes} · 近7天唤醒 ${qualityStats.periodic_wake_events_7d}`"
+      />
+      <StatCard v-if="extractionSummary" label="提取任务" :value="extractionSummary" />
     </div>
 
     <div v-if="props.mode === 'library'" class="panel">
@@ -585,9 +591,9 @@ onMounted(load);
       </div>
       <el-table ref="memoryTable" :data="memories" row-key="id" empty-text="没有匹配的记忆" style="width:100%" @selection-change="onSelectionChange">
         <el-table-column type="selection" width="48" :selectable="() => !deleting" />
-        <el-table-column label="ID" width="100"><template #default="{ row }"><strong>#{{ row.id }}</strong><small v-if="row.superseded_by">→ #{{ row.superseded_by }}</small><small v-if="row.conflict_with">⚠ vs #{{ row.conflict_with }}</small></template></el-table-column>
+        <el-table-column label="ID" width="100"><template #default="{ row }"><strong>#{{ row.id }}</strong><small v-if="row.superseded_by"><PhArrowRight class="cell-icon" /> #{{ row.superseded_by }}</small><small v-if="row.conflict_with"><PhWarning class="cell-icon cell-icon--warn" /> vs #{{ row.conflict_with }}</small></template></el-table-column>
         <el-table-column label="主体" width="110"><template #default="{ row }"><el-tag size="small" effect="plain">{{ subjectLabels[row.subject] ?? row.subject }}</el-tag><small>{{ row.subject_key }}</small></template></el-table-column>
-        <el-table-column label="类型" width="110"><template #default="{ row }">{{ typeLabels[row.type] ?? row.type }}{{ row.pin ? ' 📌' : '' }}</template></el-table-column>
+        <el-table-column label="类型" width="110"><template #default="{ row }">{{ typeLabels[row.type] ?? row.type }}<PhPushPin v-if="row.pin" class="cell-icon cell-icon--pin" /></template></el-table-column>
         <el-table-column prop="content" label="内容" min-width="320" show-overflow-tooltip />
         <el-table-column label="事实槽位" min-width="160"><template #default="{ row }"><code>{{ row.fact_key ?? '—' }}</code><small>{{ originLabels[row.origin_kind] ?? row.origin_kind }}</small></template></el-table-column>
         <el-table-column label="状态" width="120"><template #default="{ row }"><el-tag :type="row.status === 'active' ? 'success' : row.status === 'conflict' ? 'warning' : 'info'">{{ statusLabels[row.status] ?? row.status }}</el-tag><small>{{ row.privacy_level }}</small></template></el-table-column>
@@ -709,15 +715,13 @@ onMounted(load);
         <el-checkbox v-model="addForm.pin">置顶</el-checkbox>
       <template #footer><el-button @click="adding = false">取消</el-button><el-button type="primary" :disabled="addForm.content.trim().length < 2" @click="submitAdd">添加</el-button></template>
     </el-dialog>
+    </StateView>
   </section>
 </template>
 
 <style scoped>
 .content { padding: 20px 24px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stats article { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 4px; }
-.stats span { color: var(--muted); font-size: 12px; }
-.stats strong { font-size: 18px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 .panel h2, .panel h3 { margin: 0; font-size: 15px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; }
@@ -726,7 +730,7 @@ onMounted(load);
 .query-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .query-row > :first-child { flex: 1; min-width: 260px; }
 .query-row :deep(.el-select) { width: 140px; }
-.query-result .hit { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #232736; font-size: 13px; }
+.query-result .hit { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
 .score { color: var(--accent); min-width: 46px; font-variant-numeric: tabular-nums; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; }
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
@@ -735,11 +739,14 @@ onMounted(load);
 .filters :deep(.el-input) { width: 150px; }
 small { color: var(--muted); display: block; font-size: 11px; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; border: 1px solid; }
-.status.active { color: #168e59; border-color: #bfe8d2; background: #e9f8f0; }
-.status.conflict { color: #f2c078; border-color: #6b5325; background: #2a2113; }
-.status.archived { color: #68748a; border-color: #d8deea; background: #f1f3f7; }
-.status.superseded { color: #6f63a8; border-color: #dcd7f2; background: #f1effb; }
+.cell-icon { vertical-align: -2px; }
+.cell-icon--warn { color: var(--el-color-warning); }
+.cell-icon--pin { color: var(--el-color-warning); margin-left: 4px; }
+.status { display: inline-block; padding: 2px 10px; border-radius: var(--radius-pill); font-size: var(--font-caption); border: 1px solid; }
+.status.active { color: var(--success-text); border-color: var(--success-border); background: var(--success-bg); }
+.status.conflict { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
+.status.archived { color: var(--muted); border-color: var(--line); background: var(--panel2); }
+.status.superseded { color: var(--info-text); border-color: var(--info-border); background: var(--info-bg); }
 :deep(.el-dialog__body) { display:grid; gap:12px; color:var(--text); }
 :deep(.el-dialog__body > label) { display:grid; gap:6px; color:var(--muted); font-size:12px; }
 :deep(.el-dialog__body .row > label) { min-width:0; flex:1; display:grid; gap:6px; color:var(--muted); font-size:12px; }
@@ -748,5 +755,12 @@ small { color: var(--muted); display: block; font-size: 11px; }
 .detail-grid dt { color: var(--muted); }
 .detail-grid dd { margin: 0; word-break: break-all; }
 .source-row { font-size: 12px; padding: 3px 0; }
-.source-row code { color: #c9cfe6; }
+.source-row code { color: var(--muted); }
+@media (max-width: 768px) {
+  .content { padding: 16px 16px 24px; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; }
+  .filters :deep(.el-select), .filters :deep(.el-input) { width: 100%; }
+  .query-row > :first-child { min-width: 0; flex-basis: 100%; }
+  .row { flex-wrap: wrap; align-items: center; }
+}
 </style>

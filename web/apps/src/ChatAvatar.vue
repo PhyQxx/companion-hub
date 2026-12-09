@@ -96,7 +96,7 @@ const { emotionLabels } = useMessagePresentation();
 .avatar-image { width:100%; height:100%; min-height:300px; object-fit:contain; object-position:center; transition:opacity 180ms ease,transform 220ms ease; }
 .avatar-expression-enter-from,.avatar-expression-leave-to { opacity:0; transform:scale(1.015); }
 .avatar-expression-leave-active { position:absolute; }
-.avatar-orb { display:grid; place-items:center; width:68px; height:68px; border-radius:50%; background:linear-gradient(135deg,#f2b6aa,#b97679); box-shadow:0 12px 34px #b9767955; color:#fff; font-size:24px; font-weight:700; }
+.avatar-orb { display:grid; place-items:center; width:68px; height:68px; border-radius:50%; background:var(--avatar-gradient); box-shadow:0 12px 34px #b9767955; color:#fff; font-size:24px; font-weight:700; }
 .avatar-abstract .avatar-orb { background:radial-gradient(circle at 35% 30%,#fff,#75d8d7 24%,#9a86d2 62%,#28244c); box-shadow:0 0 38px #75d8d777; animation:avatar-pulse 3s ease-in-out infinite; }
 .avatar-caption { position:absolute; inset:auto 12px 10px; display:flex; justify-content:space-between; align-items:end; gap:8px; }.avatar-caption strong { max-width:78%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }.avatar-caption small { color:var(--muted); font-size:9px; }
 .avatar-switcher{display:grid;flex:none;gap:6px;color:var(--muted);font-size:10px}.avatar-switcher select{min-width:0;width:100%;padding:9px 10px;font-size:12px}

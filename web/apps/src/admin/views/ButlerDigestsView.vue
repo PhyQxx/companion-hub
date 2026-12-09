@@ -176,7 +176,7 @@ onMounted(() => { void load(); void loadActivity(); });
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, #fff 0%, #f1f5ff 100%); }
+.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
 .hero h2, .panel h2 { margin: 0; font-size: 16px; }
 .hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
 .eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
@@ -188,10 +188,10 @@ onMounted(() => { void load(); void loadActivity(); });
 .stats small { color: var(--muted); font-size: 10px; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.digest-card { border: 1px solid #e8edf5; border-radius: 10px; padding: 12px 14px; margin-top: 10px; background: #fbfcff; }
+.digest-card { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 12px 14px; margin-top: 10px; background: var(--panel2); }
 .digest-head { display: flex; justify-content: space-between; align-items: center; }
 .activity-title { cursor: pointer; line-height: 1.8; }
 .activity-pages { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
-.digest-text { overflow-wrap: anywhere; margin: 8px 0 0; font-size: 12px; line-height: 1.7; white-space: pre-wrap; color: #303640; }
+.digest-text { overflow-wrap: anywhere; margin: 8px 0 0; font-size: 12px; line-height: 1.7; white-space: pre-wrap; color: var(--text); }
 @media (max-width: 1100px) { .columns { grid-template-columns: 1fr; } }
 </style>

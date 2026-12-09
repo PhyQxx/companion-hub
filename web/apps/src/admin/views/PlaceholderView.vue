@@ -57,9 +57,9 @@ h2 { margin: 5px 0 7px; font-size: 18px; }
 .scope-grid section { padding: 18px; }
 .scope-grid section + section { border-left: 1px solid var(--line); }
 h3 { margin: 0 0 12px; font-size: 13px; }
-ul { margin: 0; padding-left: 18px; color: #526078; font-size: 12px; line-height: 2; }
+ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 2; }
 dl { margin: 0; }
-dl div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid #edf0f6; font-size: 12px; }
+dl div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
 dt { color: var(--muted); }
 dd { margin: 0; font-weight: 600; }
 @media (max-width: 720px) {

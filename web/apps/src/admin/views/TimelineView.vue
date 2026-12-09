@@ -353,8 +353,8 @@ small { color: var(--muted); display: block; font-size: 11px; margin-top: 3px; }
 .detail-grid dt { color: var(--muted); }
 .detail-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .source-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
-.source-card.private { border-color: #e8c57d; background: #fff9ed; }
-pre { margin: 0; padding: 10px; border-radius: 8px; background: #f5f7fb; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+.source-card.private { border-color: var(--warning-border); background: var(--warning-bg); }
+pre { margin: 0; padding: 10px; border-radius: var(--radius-sm); background: var(--panel2); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 details { font-size: 12px; color: var(--muted); }
 details summary { cursor: pointer; margin-bottom: 8px; }
 

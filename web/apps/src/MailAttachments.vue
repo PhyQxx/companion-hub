@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { ChatApi, type MailAttachment } from "@aria/shared";
+import { PhPaperclip } from "@phosphor-icons/vue";
 
 const props = defineProps<{ token: string }>();
 const api = new ChatApi();
@@ -65,7 +66,7 @@ onBeforeUnmount(() => {
   <section v-if="attachments.length || uploading || error" class="mail-attachments" aria-label="待发送附件">
     <p v-if="error" role="alert">{{ error }}</p>
     <label class="attach-button" title="上传附件，之后告诉 Aria 随邮件发送">
-      📎{{ uploading ? " 上传中…" : " 附件" }}
+      <PhPaperclip />{{ uploading ? " 上传中…" : " 附件" }}
       <input type="file" hidden :disabled="uploading" @change="onFilePicked" />
     </label>
     <span v-for="item in attachments" :key="item.id" class="chip">

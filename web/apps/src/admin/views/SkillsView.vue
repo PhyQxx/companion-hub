@@ -808,7 +808,7 @@ onUnmounted(() => {
           </div>
           <div v-if="sourceMarkdown">
             <h3>原始文档（导入的 SKILL.md）</h3>
-            <pre class="hint" style="white-space: pre-wrap; max-height: 320px; overflow: auto; background: var(--el-fill-color-light); padding: 12px; border-radius: 6px;">{{ sourceMarkdown }}</pre>
+            <pre class="hint source-pre">{{ sourceMarkdown }}</pre>
           </div>
           <div>
             <h3>配置 API 契约</h3>
@@ -1024,7 +1024,7 @@ onUnmounted(() => {
         <el-table :data="drafts" empty-text="暂无待审草稿" style="width:100%">
           <el-table-column type="expand">
             <template #default="{ row }">
-              <div style="padding: 4px 16px 12px">
+              <div class="draft-body">
                 <template v-if="row.target_skill_id">
                   <h3>与当前版本的差异</h3>
                   <ul class="hint">
@@ -1076,7 +1076,7 @@ onUnmounted(() => {
           </el-table-column>
           <el-table-column label="技能" min-width="220">
             <template #default="{ row }">
-              <el-tag v-if="row.target_skill_id" size="small" type="warning" style="margin-right: 6px">
+              <el-tag v-if="row.target_skill_id" size="small" type="warning" class="tag-gap">
                 修订 {{ draftTargetName(row as SkillDraft) }}@v{{ row.base_version }}
               </el-tag>
               <strong>{{ row.document.name }}</strong>
@@ -1184,7 +1184,7 @@ onUnmounted(() => {
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, #fff 0%, #f1f5ff 100%); }
+.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
 .hero-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .hero h2 { margin: 0; font-size: 16px; }
 .hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
@@ -1201,10 +1201,13 @@ onUnmounted(() => {
 .hidden-input { display: none; }
 .library-layout { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.3fr); gap: 16px; align-items: start; }
 .library-layout :deep(.el-table__row) { cursor: pointer; }
-pre { margin: 0; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 12px; background: #f6f8fc; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+pre { margin: 0; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 12px; }
 code { font-size: 11px; word-break: break-all; }
 .endpoint { word-break: break-all; }
-.warning-alert { border-radius: 10px; }
+.source-pre { max-height: 320px; background: var(--panel2); border-radius: var(--radius-sm); }
+.warning-alert { border-radius: var(--radius-md); }
+.draft-body { padding: 4px 16px 12px; }
+.tag-gap { margin-right: 6px; }
 .evidence { margin: 0; padding: 6px 12px; border-left: 3px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.6; }
 @media (max-width: 1000px) { .library-layout { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .form-grid { grid-template-columns: 1fr; } .hero { flex-direction: column; align-items: flex-start; } }

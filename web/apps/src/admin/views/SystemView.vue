@@ -232,7 +232,7 @@ watch(
           <el-card shadow="never"><span>用户</span><strong>{{ data.users.length }}</strong></el-card>
           <el-card shadow="never"><span>会话</span><strong>{{ data.active_sessions }}</strong></el-card>
         </div>
-        <el-card shadow="never" style="margin-top: 12px;">
+        <el-card shadow="never" class="mt-12">
           <template #header><span>实例信息</span></template>
           <div class="meta">
             <div><dt>系统版本</dt><dd>{{ data.version }}</dd></div>
@@ -245,7 +245,7 @@ watch(
 
       <!-- 身份与会话 -->
       <div v-if="mode === 'identity'">
-        <el-table :data="data.users" size="small" style="margin-bottom: 16px;">
+        <el-table :data="data.users" size="small" empty-text="暂无用户" class="mb-16">
           <el-table-column prop="id" label="ID" width="220"><template #default="{ row }"><code>{{ row.id.slice(0, 8) }}</code></template></el-table-column>
           <el-table-column prop="display_name" label="显示名" width="140" />
           <el-table-column prop="status" label="状态" width="90"><template #default="{ row }"><el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">{{ row.status }}</el-tag></template></el-table-column>
@@ -296,7 +296,7 @@ watch(
             <div><dt>性能追踪</dt><dd>InMemorySpanSink</dd></div>
           </div>
         </el-card>
-        <el-alert title="日志保留期、Trace 采样率与告警策略配置后续补充" type="info" :closable="false" show-icon style="margin-top: 12px;" />
+        <el-alert title="日志保留期、Trace 采样率与告警策略配置后续补充" type="info" :closable="false" show-icon class="mt-12" />
       </div>
 
       <!-- 存储与备份 -->
@@ -320,7 +320,7 @@ watch(
               <div><dt>最近备份</dt><dd>{{ backupAgeHours() ?? "尚无备份" }}</dd></div>
               <div><dt>转储目录</dt><dd><code>{{ backups.dir }}</code></dd></div>
             </div>
-            <el-table v-if="backups.items.length" :data="backups.items" size="small" style="margin-top: 12px;">
+            <el-table v-if="backups.items.length" :data="backups.items" size="small" empty-text="暂无备份" class="mt-12">
               <el-table-column prop="file" label="文件" min-width="220" />
               <el-table-column label="大小" width="100">
                 <template #default="{ row }">{{ formatBytes(row.size_bytes) }}</template>
@@ -335,7 +335,7 @@ watch(
               type="warning"
               :closable="false"
               show-icon
-              style="margin-top: 12px;"
+              class="mt-12"
             />
             <p class="backup-hint">转储与清理由 backup profile 容器执行，Hub 只读检视；恢复步骤见 docs/07「数据备份与恢复」。</p>
           </template>
@@ -347,17 +347,17 @@ watch(
           <div class="export-actions">
             <el-button type="primary" plain :loading="exporting" @click="downloadExport">导出 JSON 档案</el-button>
             <el-button :loading="importing" @click="($refs.importInput as HTMLInputElement | undefined)?.click()">选择档案导入…</el-button>
-            <input ref="importInput" type="file" accept="application/json,.json" style="display:none" @change="onImportFile" />
+            <input ref="importInput" type="file" accept="application/json,.json" class="hidden-input" @change="onImportFile" />
           </div>
           <p class="backup-hint">
             档案包含对话、消息、记忆（含来源）、时间线、任务、承诺、联系人、日历、简报/回顾、会议、流程与场景及人格版本；
             登录凭据、设备注册、推送订阅、OAuth 令牌与配置中心不会导出。文件含全部私密内容，敏感度等同数据库备份。
             导入仅支持恢复到空库。
           </p>
-          <el-alert v-if="importResult" :title="importResult" type="success" :closable="false" show-icon style="margin-top: 10px;" />
+          <el-alert v-if="importResult" :title="importResult" type="success" :closable="false" show-icon class="mt-12" />
         </el-card>
 
-        <el-table :data="data.storage" size="small" style="margin-top: 12px;">
+        <el-table :data="data.storage" size="small" empty-text="暂无存储数据" class="mt-12">
           <el-table-column prop="name" label="表名" width="200" />
           <el-table-column prop="row_count" label="行数" width="120">
             <template #default="{ row }">
@@ -376,7 +376,7 @@ watch(
             <div><dt>数据库类型</dt><dd>{{ data.database_url_type }}</dd></div>
           </div>
         </el-card>
-        <el-alert title="迁移状态、更新检查与系统信息后续补充" type="info" :closable="false" show-icon style="margin-top: 12px;" />
+        <el-alert title="迁移状态、更新检查与系统信息后续补充" type="info" :closable="false" show-icon class="mt-12" />
       </div>
     </div>
   </section>
@@ -401,5 +401,5 @@ watch(
 .export-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .meta dt { color: var(--muted); }
 .meta dd { margin: 0; font-weight: 600; }
-code { font-size: 11px; background: #f5f7fa; padding: 1px 4px; border-radius: 3px; }
+code { font-size: 11px; background: var(--panel2); padding: 1px 4px; border-radius: var(--radius-xs); }
 </style>

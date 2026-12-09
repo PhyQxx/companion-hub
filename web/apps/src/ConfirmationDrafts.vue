@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { ChatApi, type ConfirmationDraft } from "@aria/shared";
+import { PhArrowsClockwise, PhCalendar } from "@phosphor-icons/vue";
 
 const props = defineProps<{ token: string }>();
 const api = new ChatApi();
@@ -65,7 +66,10 @@ onBeforeUnmount(() => { stopped = true; clearTimeout(timer); });
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-for="draft in drafts" :key="draft.id">
       <header>
-        <strong>{{ draft.kind === "calendar_create" ? "📅 待确认日程" : "🔁 待确认流程" }}</strong>
+        <strong class="draft-title">
+          <PhCalendar v-if="draft.kind === 'calendar_create'" /><PhArrowsClockwise v-else />
+          {{ draft.kind === "calendar_create" ? "待确认日程" : "待确认流程" }}
+        </strong>
         <span>{{ draft.status === "pending" ? "待确认" : draft.status === "completed" ? "已保存" : "处理中" }}</span>
       </header>
       <template v-if="draft.kind === 'calendar_create'">
@@ -110,5 +114,7 @@ li { margin: 8px 0; }
 li span { display: block; color: var(--muted); font-size: 12px; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; font-size: 12px; }
 .actions { display: flex; gap: 12px; margin-top: 10px; }
+.draft-title { display: inline-flex; align-items: center; gap: 6px; }
+.draft-title svg { flex: none; color: var(--accent); }
 button { min-height: 44px; padding: 8px 16px; cursor: pointer; }
 </style>

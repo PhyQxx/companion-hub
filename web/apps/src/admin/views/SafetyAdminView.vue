@@ -240,7 +240,7 @@ onActivated(() => void load());
       <div class="panel-head">
         <div><h2>告警记录</h2><p>升级链全程留痕；升级中的告警可在此确认。</p></div>
         <div class="filters">
-          <el-select v-model="statusFilter" clearable placeholder="全部状态" style="width:130px" @change="onFilterChange">
+          <el-select v-model="statusFilter" clearable placeholder="全部状态" class="f-status" @change="onFilterChange">
             <el-option label="升级中" value="escalating" />
             <el-option label="已确认" value="acknowledged" />
             <el-option label="已到期" value="expired" />
@@ -333,9 +333,11 @@ onActivated(() => void load());
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, #fff 0%, #f1f5ff 100%); }
+.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
 .hero h2 { margin: 0; font-size: 16px; }
 .hero p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 640px; }
+.filters .f-status { width: 130px; }
+@media (max-width: 768px) { .filters .f-status { width: 100%; } }
 .eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .stats article { display: grid; gap: 4px; padding: 15px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }

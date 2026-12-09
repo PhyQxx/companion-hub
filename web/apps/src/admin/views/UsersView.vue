@@ -191,74 +191,93 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="users-view">
-    <el-alert
-      class="hint"
-      type="info"
-      :closable="false"
-      show-icon
-      title="新用户由 pnkx SSO 白名单（ARIA_SSO_ALLOWED_SUBS）在首次登录时自动开户；这里可停用账号、恢复访问或修改名称。"
-    />
-    <div class="toolbar">
-      <el-button type="primary" :disabled="busy === 'new'" @click="createUser">创建本地用户</el-button>
+  <section class="content">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>全部用户</h2>
+          <p>
+            新用户由 pnkx SSO 白名单（ARIA_SSO_ALLOWED_SUBS）在首次登录时自动开户；可停用/恢复、改名、设置用户名与重置密码，停用后其全部会话立即失效。
+          </p>
+        </div>
+        <div class="head-actions">
+          <el-tag effect="plain">{{ users.length }} 个账号</el-tag>
+          <el-button type="primary" :disabled="busy === 'new'" @click="createUser">创建本地用户</el-button>
+        </div>
+      </div>
+      <el-table
+        v-loading="loading"
+        :data="users"
+        size="default"
+        empty-text="还没有用户"
+        style="width: 100%"
+      >
+        <el-table-column label="用户" min-width="180">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="name">{{ row.display_name }}</span>
+              <span class="sub">pnkx：{{ row.sso_sub ?? "（无绑定）" }} · 账号：{{ row.username ?? "未设置" }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="角色" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.role === 'owner' ? 'warning' : 'info'" size="small">
+              {{ roleLabels[row.role] ?? row.role }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'active' ? 'success' : 'danger'" size="small">
+              {{ statusLabels[row.status] ?? row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="active_sessions" label="活跃会话" width="90" />
+        <el-table-column label="创建时间" width="170">
+          <template #default="{ row }">{{ fmt(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="300" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" :disabled="busy === row.id" @click="rename(row as UserItem)">改名</el-button>
+            <el-button size="small" :disabled="busy === row.id" @click="setUsername(row as UserItem)">用户名</el-button>
+            <el-button size="small" :disabled="busy === row.id" @click="resetPassword(row as UserItem)">重置密码</el-button>
+            <el-button
+              v-if="row.status === 'active'"
+              size="small"
+              type="danger"
+              :disabled="busy === row.id"
+              @click="setStatus(row as UserItem, 'disabled')"
+            >停用</el-button>
+            <el-button
+              v-else
+              size="small"
+              type="success"
+              :disabled="busy === row.id"
+              @click="setStatus(row as UserItem, 'active')"
+            >启用</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </div>
-    <el-table v-loading="loading" :data="users" size="default">
-      <el-table-column label="用户" min-width="180">
-        <template #default="{ row }">
-          <div class="user-cell">
-            <span class="name">{{ row.display_name }}</span>
-            <span class="sub">pnkx：{{ row.sso_sub ?? "（无绑定）" }} · 账号：{{ row.username ?? "未设置" }}</span>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="角色" width="90">
-        <template #default="{ row }">
-          <el-tag :type="row.role === 'owner' ? 'warning' : 'info'" size="small">
-            {{ roleLabels[row.role] ?? row.role }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" width="100">
-        <template #default="{ row }">
-          <el-tag :type="row.status === 'active' ? 'success' : 'danger'" size="small">
-            {{ statusLabels[row.status] ?? row.status }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="active_sessions" label="活跃会话" width="90" />
-      <el-table-column label="创建时间" width="170">
-        <template #default="{ row }">{{ fmt(row.created_at) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="300" fixed="right">
-        <template #default="{ row }">
-          <el-button size="small" :disabled="busy === row.id" @click="rename(row as UserItem)">改名</el-button>
-          <el-button size="small" :disabled="busy === row.id" @click="setUsername(row as UserItem)">用户名</el-button>
-          <el-button size="small" :disabled="busy === row.id" @click="resetPassword(row as UserItem)">重置密码</el-button>
-          <el-button
-            v-if="row.status === 'active'"
-            size="small"
-            type="danger"
-            :disabled="busy === row.id"
-            @click="setStatus(row as UserItem, 'disabled')"
-          >停用</el-button>
-          <el-button
-            v-else
-            size="small"
-            type="success"
-            :disabled="busy === row.id"
-            @click="setStatus(row as UserItem, 'active')"
-          >启用</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.users-view { display: grid; gap: 14px; }
-.toolbar { display: flex; justify-content: flex-end; }
-.hint { border-radius: 10px; }
+.content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.panel h2 { margin: 0; font-size: 16px; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
+.panel-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; max-width: 720px; }
+.head-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .user-cell { display: grid; gap: 2px; }
 .user-cell .name { font-weight: 600; }
-.user-cell .sub { color: #8a94a6; font-size: 12px; }
+.user-cell .sub { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 768px) {
+  .content { padding: 14px; }
+  .panel-head { flex-direction: column; align-items: flex-start; }
+  .head-actions { width: 100%; }
+}
 </style>

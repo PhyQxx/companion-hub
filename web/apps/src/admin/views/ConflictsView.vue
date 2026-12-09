@@ -21,6 +21,7 @@ interface MemoryItem {
 
 const memories = ref<MemoryItem[]>([]);
 const loading = ref(false);
+const errorText = ref<string | null>(null);
 const resolving = ref<number | null>(null);
 
 const typeLabels: Record<string, string> = {
@@ -33,6 +34,7 @@ const typeLabels: Record<string, string> = {
 
 async function refresh() {
   loading.value = true;
+  errorText.value = null;
   try {
     // 服务端按 status=conflict 过滤；单页上限 200，按 total 翻页取全部待裁决项
     const collected: MemoryItem[] = [];
@@ -47,7 +49,9 @@ async function refresh() {
     }
     memories.value = collected;
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    const message = error instanceof Error ? error.message : "加载失败";
+    errorText.value = message;
+    emit("status", message, true);
   } finally {
     loading.value = false;
   }
@@ -80,13 +84,14 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
+  <section v-loading="loading" class="content">
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
       <el-tag v-if="memories.length" type="warning">{{ memories.length }} 条冲突</el-tag>
       <el-tag v-else type="success">无冲突</el-tag>
     </div>
 
+    <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="load-error" />
     <el-empty v-if="!loading && !memories.length" description="当前没有冲突记忆" />
 
     <div v-for="item in memories" :key="item.id" class="conflict-card">
@@ -121,11 +126,12 @@ onMounted(refresh);
 
 <style scoped>
 .content { padding: 16px 22px 28px; overflow-y: auto; }
+.load-error { margin-bottom: 12px; }
 .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .conflict-card + .conflict-card { margin-top: 12px; }
 .conflict-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .conflict-head > div:first-child { display: flex; gap: 6px; }
 .actions { display: flex; gap: 8px; }
-.content-text { margin: 0 0 10px; font-size: 14px; line-height: 1.6; color: #303133; }
+.content-text { margin: 0 0 10px; font-size: 14px; line-height: 1.6; color: var(--text); }
 .meta { display: flex; gap: 16px; font-size: 12px; color: var(--muted); }
 </style>

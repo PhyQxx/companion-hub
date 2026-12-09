@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ToolPresentation } from "@aria/shared";
+import { PhArrowRight } from "@phosphor-icons/vue";
 
 defineProps<{ result: ToolPresentation }>();
 const emit = defineEmits<{ chooseLocation: [name: string] }>();
@@ -88,7 +89,7 @@ function sourceLabel(cacheHit: boolean): string {
         <small>{{ sourceLabel(result.cache_hit) }}</small>
       </header>
       <div class="route-main">
-        <span>{{ result.origin || "当前位置" }} → {{ result.destination }}</span>
+        <span>{{ result.origin || "当前位置" }}<PhArrowRight class="route-arrow" />{{ result.destination }}</span>
         <b>{{ distance(result.distance_m) }}<template v-if="result.duration_s"> · 约 {{ duration(result.duration_s) }}</template></b>
       </div>
       <ol v-if="result.steps?.length" class="steps">
@@ -116,6 +117,7 @@ header small, .tool-card small { color:var(--muted); font-size:11px; }
 .poi-meta { display:flex; gap:8px; flex-wrap:wrap; color:var(--muted); font-size:12px; }
 a { color:var(--accent); }
 .route-main { display:grid; gap:5px; }
+.route-arrow { vertical-align:-2px; margin:0 3px; color:var(--muted); }
 .steps { margin-top:8px; color:var(--muted); font-size:12px; }
 .nav-button { display:inline-block; margin-top:10px; padding:6px 10px; border:1px solid var(--accent); border-radius:8px; text-decoration:none; }
 </style>

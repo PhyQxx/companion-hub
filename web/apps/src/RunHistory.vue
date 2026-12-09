@@ -188,15 +188,15 @@ onBeforeUnmount(() => { stopped = true; selectionVersion++; });
 </template>
 
 <style scoped>
-.run-history { flex-shrink: 0; border-top: 1px solid var(--border-color, #8884); }
+.run-history { flex-shrink: 0; border-top: 1px solid var(--line); }
 summary { cursor: pointer; padding: 8px 16px; }
 .run-content { padding: 0 16px 12px; max-height: 45vh; overflow: auto; }
 .run-content p { font-size: 13px; }
 .run-list { list-style: none; padding: 0; }
 .run-list li { margin: 5px 0; }
-button { cursor: pointer; border: 1px solid #8885; border-radius: 6px; padding: 5px 9px; background: transparent; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 5px 9px; background: transparent; color: inherit; }
 button:disabled { opacity: .6; cursor: default; }
 button:focus-visible, summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.run-detail { border-top: 1px solid #8884; margin-top: 12px; padding-top: 8px; }
+.run-detail { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
 h3 { font-size: 15px; margin: 5px 0; }
 </style>

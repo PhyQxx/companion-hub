@@ -135,23 +135,23 @@ onMounted(loadJobs);
     <div class="toolbar">
       <div class="stats-row">
         <div class="stat-card"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">总任务</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#67c23a">{{ stats.running }}</span><span class="stat-label">运行中</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#409eff">{{ stats.queued }}</span><span class="stat-label">队列中</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#f56c6c">{{ stats.failed }}</span><span class="stat-label">失败</span></div>
-        <div class="stat-card"><span class="stat-num" style="color:#14c8c8">{{ stats.succeeded }}</span><span class="stat-label">成功</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--success">{{ stats.running }}</span><span class="stat-label">运行中</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--accent">{{ stats.queued }}</span><span class="stat-label">队列中</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--danger">{{ stats.failed }}</span><span class="stat-label">失败</span></div>
+        <div class="stat-card"><span class="stat-num stat-num--success">{{ stats.succeeded }}</span><span class="stat-label">成功</span></div>
       </div>
       <div class="filters">
-        <el-select v-model="filterStatus" placeholder="状态筛选" clearable style="width:140px" @change="onFilterChange">
+        <el-select v-model="filterStatus" placeholder="状态筛选" clearable class="f-status" @change="onFilterChange">
           <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
-        <el-input v-model="filterKind" placeholder="类型筛选" clearable style="width:160px" @keyup.enter="onFilterChange" />
+        <el-input v-model="filterKind" placeholder="类型筛选" clearable class="f-kind" @keyup.enter="onFilterChange" />
         <el-button @click="onFilterChange">搜索</el-button>
         <el-button type="primary" @click="loadJobs">刷新</el-button>
         <el-button @click="expireLeases">清理过期租约</el-button>
       </div>
     </div>
 
-    <el-table :data="jobs" v-loading="loading" stripe>
+    <el-table :data="jobs" v-loading="loading" stripe empty-text="没有匹配的任务">
       <el-table-column prop="id" label="ID" width="200">
         <template #default="{ row }"><code class="id-code">{{ row.id.slice(0, 8) }}…</code></template>
       </el-table-column>
@@ -206,10 +206,18 @@ onMounted(loadJobs);
 .content { padding: 16px 22px 28px; overflow-y: auto; }
 .toolbar { display: grid; gap: 14px; margin-bottom: 16px; }
 .stats-row { display: flex; gap: 12px; flex-wrap: wrap; }
-.stat-card { min-width: 110px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: grid; gap: 4px; }
+.stat-card { min-width: 110px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); display: grid; gap: 4px; }
 .stat-num { font-size: 22px; font-weight: 700; color: var(--text); }
+.stat-num--accent { color: var(--accent); }
+.stat-num--success { color: var(--success); }
+.stat-num--danger { color: var(--danger); }
 .stat-label { font-size: 12px; color: var(--muted); }
 .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.filters .f-status { width: 140px; }
+.filters .f-kind { width: 160px; }
+@media (max-width: 768px) {
+  .filters .f-status, .filters .f-kind { width: 100%; }
+}
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
-.id-code { font-size: 11px; color: #606c80; background: #f4f6f9; padding: 2px 6px; border-radius: 4px; }
+.id-code { font-size: var(--font-caption); color: var(--muted); background: var(--panel2); padding: 2px 6px; border-radius: var(--radius-xs); }
 </style>

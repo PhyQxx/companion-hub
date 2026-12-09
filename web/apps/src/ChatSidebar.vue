@@ -2,6 +2,7 @@
 import {
   PhArchive,
   PhArrowCounterClockwise,
+  PhArrowUpRight,
   PhDownloadSimple,
   PhPlus,
   PhTrash,
@@ -81,7 +82,7 @@ const emit = defineEmits<{
       </div>
     </div>
     <div class="aside-footer">
-      <div class="footer-heading"><span>偏好与连接</span><a class="debug-link" href="/chat/debug">调试台 ↗</a></div>
+      <div class="footer-heading"><span>偏好与连接</span><a class="debug-link" href="/chat/debug">调试台<PhArrowUpRight class="debug-link-icon" /></a></div>
       <label class="theme-field">
         <span>界面主题</span>
         <select v-model="themePreference" aria-label="界面主题" @change="emit('themeChanged')">
@@ -95,8 +96,8 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.admin-entry { font-size:11px; color:#9cbdad; border:1px solid #2b5142; border-radius:6px; padding:2px 8px; text-decoration:none; }
-.admin-entry:hover { color:#fff; background:#2b5142; }
+.admin-entry { font-size:11px; color:var(--accent); border:1px solid var(--accent-soft); border-radius:var(--radius-xs); padding:2px 8px; text-decoration:none; }
+.admin-entry:hover { color:#fff; background:var(--accent); }
 .conversation-heading { display:flex; align-items:center; justify-content:space-between; min-height:34px; }
 .conversation-heading strong { font-size:16px; }
 .conversation-heading small { color:var(--muted); font-size:11px; }
@@ -116,7 +117,8 @@ const emit = defineEmits<{
 .conversation-action { display:grid; place-items:center; width:27px; height:27px; padding:0; border:0; border-radius:7px; background:color-mix(in srgb,var(--panel) 86%,transparent); color:var(--muted); }
 .conversation-action:hover:not(:disabled),.conversation-action:focus-visible { border-color:transparent; background:var(--accent-soft); color:var(--accent); outline:none; }
 .conversation-action.danger-action:hover:not(:disabled),.conversation-action.danger-action:focus-visible { background:color-mix(in srgb,var(--danger) 10%,var(--panel)); color:var(--danger); }
-.debug-link { color: var(--muted); font-size: 12px; text-decoration: none; }
+.debug-link { color: var(--muted); font-size: 12px; text-decoration: none; display: inline-flex; align-items: center; gap: 2px; }
+.debug-link-icon { color: var(--muted); }
 .aside-footer { display:grid; flex:none; gap:10px; min-width:0; max-height:50%; overflow-y:auto; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
 .footer-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:11px; }
 .theme-field { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px; min-width:0; color:var(--text); font-size:12px; }

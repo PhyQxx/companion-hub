@@ -79,23 +79,23 @@ onBeforeUnmount(() => {
 .safety-alerts { display: grid; gap: 10px; padding: 0 16px; }
 .safety-card {
   display: grid; gap: 8px; padding: 12px 14px;
-  border: 1px solid #f3c1c1; border-left: 4px solid #d9534f;
-  border-radius: 10px; background: #fdf3f3;
+  border: 1px solid var(--danger-border); border-left: 4px solid var(--danger);
+  border-radius: var(--radius-md); background: var(--danger-bg);
 }
 .safety-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .safety-badge {
-  padding: 1px 8px; border-radius: 999px; background: #d9534f; color: #fff;
+  padding: 1px 8px; border-radius: var(--radius-pill); background: var(--danger); color: #fff;
   font-weight: 700; letter-spacing: .05em;
 }
-.safety-level { color: #a12622; font-weight: 600; }
-.safety-time { margin-left: auto; color: #8c6f6f; }
-.safety-message { margin: 0; font-size: 13px; line-height: 1.6; color: #4a3232; }
+.safety-level { color: var(--danger-text); font-weight: 600; }
+.safety-time { margin-left: auto; color: var(--muted); }
+.safety-message { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); }
 .safety-actions { display: flex; align-items: center; gap: 10px; }
 .ack-btn {
-  padding: 5px 16px; border: none; border-radius: 8px; cursor: pointer;
-  background: #d9534f; color: #fff; font-size: 13px; font-weight: 600;
+  padding: 5px 16px; border: none; border-radius: var(--radius-sm); cursor: pointer;
+  background: var(--danger); color: #fff; font-size: 13px; font-weight: 600;
 }
 .ack-btn:disabled { opacity: .6; cursor: default; }
-.safety-hint { color: #8c6f6f; font-size: 11px; }
-.safety-error { margin: 0; color: #d9534f; font-size: 12px; }
+.safety-hint { color: var(--muted); font-size: 11px; }
+.safety-error { margin: 0; color: var(--danger-text); font-size: 12px; }
 </style>

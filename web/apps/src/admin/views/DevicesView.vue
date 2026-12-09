@@ -521,7 +521,7 @@ onMounted(refresh);
 <style scoped>
 .content { padding: 20px 24px 28px; display: grid; gap: 16px; align-content: start; overflow-y: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, #fff 0%, #f1f5ff 100%); }
+.hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; background: linear-gradient(135deg, var(--panel) 0%, var(--accent-soft) 100%); }
 .hero h2, .panel h2 { margin: 0; font-size: 16px; }
 .hero p, .panel-head p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .eyebrow { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 7px; }
@@ -537,13 +537,13 @@ onMounted(refresh);
 .pager { display: flex; justify-content: flex-end; margin-top: 12px; }
 .device-name { display: block; font-size: 13px; margin-bottom: 4px; }
 .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
-.state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #a8b0bf; }
-.state.online { color: #138a54; }
-.state.online::before { background: #26b873; box-shadow: 0 0 0 4px #e3f8ed; }
+.state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.state.online { color: var(--success-text); }
+.state.online::before { background: var(--success); box-shadow: 0 0 0 4px var(--success-bg); }
 .state.revoked { color: var(--danger); }
 .state.revoked::before { background: var(--danger); }
 .dialog-stack { display: grid; gap: 16px; }
-.pairing-secret { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px solid #cfd9ff; background: #f4f7ff; border-radius: 10px; }
+.pairing-secret { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px solid var(--accent-soft); background: var(--accent-soft); border-radius: var(--radius-md); }
 .pairing-secret code { flex: 1; overflow-wrap: anywhere; font-size: 12px; }
 .pairing-meta { display: grid; grid-template-columns: 80px 1fr; gap: 8px 12px; margin: 0; font-size: 12px; }
 .pairing-meta dt { color: var(--muted); }

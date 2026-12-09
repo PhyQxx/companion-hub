@@ -18,6 +18,7 @@ interface MemoryItem {
 
 const memories = ref<MemoryItem[]>([]);
 const loading = ref(false);
+const errorText = ref<string | null>(null);
 
 const typeLabels: Record<string, string> = {
   semantic: "语义",
@@ -37,13 +38,16 @@ const originLabels: Record<string, string> = {
 
 async function refresh() {
   loading.value = true;
+  errorText.value = null;
   try {
     const data = await api.request<{ items: MemoryItem[] }>(
       "/api/v1/admin/memories?status=active&limit=200",
     );
     memories.value = data.items;
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    const message = error instanceof Error ? error.message : "加载失败";
+    errorText.value = message;
+    emit("status", message, true);
   } finally {
     loading.value = false;
   }
@@ -74,11 +78,13 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
+  <section v-loading="loading" class="content">
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
     </div>
 
+    <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="load-error" />
+    <el-empty v-if="!errorText && !stats && !loading" description="暂无活跃记忆" />
     <div v-if="stats" class="stats">
       <el-card shadow="never"><span>活跃记忆</span><strong>{{ stats.total }}</strong></el-card>
       <el-card shadow="never"><span>有置信度</span><strong>{{ stats.confidenceCount }}</strong></el-card>
@@ -148,6 +154,7 @@ onMounted(refresh);
 
 <style scoped>
 .content { padding: 16px 22px 28px; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
+.load-error { margin-bottom: 0; }
 .toolbar { display: flex; gap: 8px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .stats :deep(.el-card__body) { padding: 14px; display: grid; gap: 4px; }

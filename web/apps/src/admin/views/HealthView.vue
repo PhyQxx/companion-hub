@@ -34,13 +34,17 @@ interface HealthData {
 
 const health = ref<HealthData | null>(null);
 const loading = ref(false);
+const errorText = ref<string | null>(null);
 
 async function refresh() {
   loading.value = true;
+  errorText.value = null;
   try {
     health.value = await api.request<HealthData>("/healthz");
   } catch (error) {
-    emit("status", error instanceof Error ? error.message : "加载失败", true);
+    const message = error instanceof Error ? error.message : "加载失败";
+    errorText.value = message;
+    emit("status", message, true);
   } finally {
     loading.value = false;
   }
@@ -62,10 +66,12 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="content">
+  <section v-loading="loading" class="content">
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
     </div>
+    <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="load-error" />
+    <el-empty v-if="!errorText && !health && !loading" description="暂无健康数据" />
     <div v-if="health" class="grid">
       <el-card shadow="never">
         <template #header>
@@ -145,6 +151,7 @@ onMounted(refresh);
 
 <style scoped>
 .content { padding: 16px 22px 28px; overflow-y: auto; }
+.load-error { margin-bottom: 12px; }
 .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; }
@@ -152,5 +159,5 @@ onMounted(refresh);
 .meta div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .meta dt { color: var(--muted); }
 .meta dd { margin: 0; font-weight: 600; }
-.meta .error { color: #f56c6c; }
+.meta .error { color: var(--danger); }
 </style>

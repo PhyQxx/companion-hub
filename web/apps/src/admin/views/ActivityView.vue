@@ -49,7 +49,7 @@ onMounted(refresh);
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="refresh">刷新</el-button>
     </div>
-    <el-table :data="versions" v-loading="loading" style="width: 100%" size="small">
+    <el-table :data="versions" v-loading="loading" style="width: 100%" size="small" empty-text="暂无版本记录">
       <el-table-column prop="version" label="版本" width="80" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
@@ -84,5 +84,5 @@ onMounted(refresh);
 <style scoped>
 .content { padding: 16px 22px 28px; overflow-y: auto; }
 .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
-code { font-size: 12px; background: #f5f7fa; padding: 2px 6px; border-radius: 4px; }
+code { font-size: 12px; background: var(--panel2); padding: 2px 6px; border-radius: var(--radius-xs); }
 </style>
