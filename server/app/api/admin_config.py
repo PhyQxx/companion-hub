@@ -25,7 +25,7 @@ from pydantic import AnyHttpUrl, Field
 
 from app.auth.service import AuthService, ChatPrincipal
 from app.config import DatabaseConfigStore, DatabaseConfigVersion, HubConfig
-from app.config.models import HomeAssistantConfig, VoiceAsrConfig, VoiceCostConfig
+from app.config.models import HomeAssistantConfig, MailConfig, VoiceAsrConfig, VoiceCostConfig
 from app.config.store import ConfigSnapshot, hash_config
 from app.db import Database
 from app.harness.budget import BudgetDenied
@@ -34,6 +34,7 @@ from app.home_assistant import HomeAssistantClient, HomeAssistantError
 from app.home_assistant.inventory_ports import HomeAssistantInventory, HomeAssistantInventoryClient
 from app.llm import EnvSecretProvider, LiteLLMProvider, ModelEndpoint
 from app.llm.provider import SecretNotFound
+from app.mail.client import probe_mail_connection
 from app.observability import apply_observability
 from app.runs.admin_amap import probe_admin_amap
 from app.runs.admin_home_assistant import read_admin_inventory
@@ -331,6 +332,25 @@ class HomeAssistantProactiveTestResult(StrictModel):
     message: str
 
 
+class MailConnectionTestStep(StrictModel):
+    name: str
+    ok: bool
+    latency_ms: float
+    message: str
+    error_type: str | None = None
+
+
+class MailConnectionTestRequest(StrictModel):
+    config: MailConfig
+
+
+class MailConnectionTestResult(StrictModel):
+    ok: bool
+    steps: list[MailConnectionTestStep]
+    latency_ms: float
+    message: str
+
+
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)[^\s,;]+"),
     re.compile(
@@ -462,6 +482,9 @@ def _redact_config(config: HubConfig) -> HubConfig:
     pnkx = data["integrations"]["pnkx"]
     if pnkx.get("secret_value"):
         pnkx["secret_value"] = _SECRET_MASK
+    mail = data["integrations"]["mail"]
+    if mail.get("secret_value"):
+        mail["secret_value"] = _SECRET_MASK
     for server in data["mcp"]["servers"]:
         if server.get("secret_value"):
             server["secret_value"] = _SECRET_MASK
@@ -499,6 +522,9 @@ def _restore_secret_masks(config: HubConfig, current: HubConfig) -> HubConfig:
     incoming_pnkx = data["integrations"]["pnkx"]
     if incoming_pnkx.get("secret_value") == _SECRET_MASK:
         incoming_pnkx["secret_value"] = current.integrations.pnkx.secret_value
+    incoming_mail = data["integrations"]["mail"]
+    if incoming_mail.get("secret_value") == _SECRET_MASK:
+        incoming_mail["secret_value"] = current.integrations.mail.secret_value
     existing_mcp = {server.server_id: server for server in current.mcp.servers}
     for server in data["mcp"]["servers"]:
         if server.get("secret_value") == _SECRET_MASK:
@@ -1165,6 +1191,30 @@ def create_admin_config_router(
             message=(
                 "测试提醒已发送到最近使用的聊天" if delivered else "没有可接收测试提醒的活动聊天"
             ),
+        )
+
+    @router.post("/integrations/mail/test", response_model=MailConnectionTestResult)
+    async def test_mail_connection(body: MailConnectionTestRequest) -> MailConnectionTestResult:
+        """验证邮箱 SMTP/IMAP 连接与授权码：仅登录探测，不发送、不读取邮件。
+
+        接受表单里未保存的草稿配置；授权码只在连接时使用，不进入日志与结果。
+        已保存的授权码在 GET 时被脱敏，草稿带回掩码时按当前配置还原后再探测。
+        """
+        started = perf_counter()
+        draft = body.config
+        if draft.secret_value == _SECRET_MASK:
+            draft = draft.model_copy(
+                update={"secret_value": store.current.config.integrations.mail.secret_value}
+            )
+        raw_steps = await asyncio.to_thread(probe_mail_connection, draft)
+        steps = [MailConnectionTestStep(**asdict(step)) for step in raw_steps]
+        all_ok = all(step.ok for step in steps)
+        failed = [step.name for step in steps if not step.ok]
+        return MailConnectionTestResult(
+            ok=all_ok,
+            steps=steps,
+            latency_ms=(perf_counter() - started) * 1_000,
+            message="SMTP/IMAP 连接正常" if all_ok else f"失败项: {', '.join(failed)}",
         )
 
     @router.post("/integrations/calendar/{provider}/sync")

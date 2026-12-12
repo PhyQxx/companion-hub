@@ -12,12 +12,13 @@ import pytest
 from app.config import ConfigStore, HubConfig
 from app.config.models import MailConfig
 from app.mail import MailClient, MailError, MailReadTool, MailSendTool, create_mail_tools
-from app.mail.client import resolve_mail_account, valid_address
+from app.mail.client import probe_mail_connection, resolve_mail_account, valid_address
 from app.schemas.common import PrivacyLevel
 from app.tools.contracts import ToolContext
 
 ADDRESS = "aria@example.com"
 SECRET = "dummy-authorization-code"
+MASK = "__ARIA_SECRET_CONFIGURED__DO_NOT_EDIT__"
 
 YAML_TEMPLATE = """
 schema_version: 1
@@ -108,6 +109,157 @@ def test_resolve_mail_account_secret_ref(monkeypatch: pytest.MonkeyPatch) -> Non
         )
         is None
     )
+
+
+def test_probe_mail_connection_reports_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.mail.client as mail_client
+
+    config = MailConfig(enabled=False, address=ADDRESS, secret_value=SECRET)
+    monkeypatch.setattr(mail_client, "_smtp_probe_sync", lambda *a: 12.0)
+    monkeypatch.setattr(mail_client, "_imap_probe_sync", lambda *a: 20.0)
+    steps = probe_mail_connection(config)
+    assert [step.name for step in steps] == ["secret", "smtp_login", "imap_login"]
+    assert all(step.ok for step in steps)
+    assert all(SECRET not in step.message for step in steps)
+
+
+def test_probe_mail_connection_invalid_address() -> None:
+    steps = probe_mail_connection(MailConfig(enabled=False, address="not-an-email"))
+    assert len(steps) == 1
+    assert steps[0].name == "address" and steps[0].ok is False
+
+
+def test_probe_mail_connection_missing_secret() -> None:
+    steps = probe_mail_connection(MailConfig(enabled=False, address=ADDRESS))
+    assert len(steps) == 1
+    assert steps[0].name == "secret" and steps[0].ok is False
+
+
+def test_probe_mail_connection_auth_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    import smtplib
+    from imaplib import IMAP4
+
+    import app.mail.client as mail_client
+
+    config = MailConfig(enabled=False, address=ADDRESS, secret_value=SECRET)
+
+    def fail_smtp(*a: object) -> float:
+        raise smtplib.SMTPAuthenticationError(535, b"bad credential")
+
+    def fail_imap(*a: object) -> float:
+        raise IMAP4.error("LOGIN failed")
+
+    monkeypatch.setattr(mail_client, "_smtp_probe_sync", fail_smtp)
+    monkeypatch.setattr(mail_client, "_imap_probe_sync", fail_imap)
+    steps = probe_mail_connection(config)
+    by_name = {step.name: step for step in steps}
+    assert by_name["secret"].ok is True
+    assert by_name["smtp_login"].ok is False
+    assert by_name["smtp_login"].error_type == "smtp_auth_failed"
+    assert by_name["imap_login"].ok is False
+    assert by_name["imap_login"].error_type == "imap_auth_failed"
+
+
+def test_probe_mail_connection_disconnect_counts_as_auth_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """QQ 对错误授权码不返回 535，而是直接断开 SMTPS 连接。
+
+    这类断开发生在 login 阶段，必须归为"认证被拒"，否则 admin 会误报
+    "SMTP 连接失败：SMTPServerDisconnected"，把排查方向引到网络上。
+    """
+    import smtplib
+    from imaplib import IMAP4
+
+    import app.mail.client as mail_client
+
+    class DisconnectingServer:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def login(self, *args: object) -> None:
+            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+
+        def quit(self) -> None:
+            raise smtplib.SMTPServerDisconnected("closed")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", DisconnectingServer)
+    config = MailConfig(enabled=False, address=ADDRESS, secret_value=SECRET)
+    with pytest.raises(mail_client.MailProbeAuthRejected):
+        mail_client._smtp_probe_sync(config, ADDRESS, SECRET)
+
+    def fail_imap(*a: object) -> float:
+        raise IMAP4.error("LOGIN failed")
+
+    monkeypatch.setattr(mail_client, "_imap_probe_sync", fail_imap)
+    steps = probe_mail_connection(config)
+    by_name = {step.name: step for step in steps}
+    assert by_name["smtp_login"].ok is False
+    assert by_name["smtp_login"].error_type == "smtp_auth_rejected"
+    assert "认证被拒" in by_name["smtp_login"].message
+    assert SECRET not in by_name["smtp_login"].message
+    assert by_name["imap_login"].ok is False
+
+
+async def test_mail_secret_masked_in_config_view(tmp_path: Path) -> None:
+    """配置中心出参不得回传邮件授权码明文；掩码回传时按当前配置还原。"""
+    from app.api.admin_config import _redact_config, _restore_secret_masks
+
+    store = await _mail_store_enabled(tmp_path)
+    current = store.current.config
+    assert current.integrations.mail.secret_value == SECRET
+
+    view = _redact_config(current)
+    assert view.integrations.mail.secret_value == MASK
+    assert current.integrations.mail.secret_value == SECRET
+
+    masked_mail = current.integrations.mail.model_copy(update={"secret_value": MASK})
+    masked = current.model_copy(
+        update={"integrations": current.integrations.model_copy(update={"mail": masked_mail})}
+    )
+    restored = _restore_secret_masks(masked, current)
+    assert restored.integrations.mail.secret_value == SECRET
+
+
+async def test_mail_test_endpoint_restores_masked_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """表单带回掩码时，测试接口要用已保存的授权码探测，而不是拿占位符去登录。"""
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    import app.api.admin_config as admin_config_module
+    from app.api.admin_config import create_admin_config_router
+    from app.mail.client import MailProbeStep
+
+    store = await _mail_store_enabled(tmp_path)
+    captured: list[MailConfig] = []
+
+    def fake_probe(config: MailConfig) -> list[MailProbeStep]:
+        captured.append(config)
+        return [MailProbeStep(name="secret", ok=True, latency_ms=1.0, message="授权码已解析")]
+
+    monkeypatch.setattr(admin_config_module, "probe_mail_connection", fake_probe)
+    app = FastAPI()
+    app.include_router(
+        create_admin_config_router(store, admin_token="test-admin-token")  # type: ignore[arg-type]
+    )
+    body = store.current.config.integrations.mail.model_dump(mode="json")
+    body["secret_value"] = MASK
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": "Bearer test-admin-token"},
+    ) as http:
+        response = await http.post(
+            "/api/v1/admin/config/integrations/mail/test", json={"config": body}
+        )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert len(captured) == 1
+    assert captured[0].secret_value == SECRET
 
 
 async def test_mail_tools_available_only_when_configured(tmp_path: Path) -> None:

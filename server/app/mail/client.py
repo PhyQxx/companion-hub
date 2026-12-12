@@ -11,6 +11,7 @@ import contextlib
 import logging
 import re
 import smtplib
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from email.header import decode_header, make_header
@@ -250,7 +251,7 @@ class MailClient:
                     continue
                 flags = _flags_of(fetched)
                 parsed = email.message_from_bytes(raw, policy=policy.default)
-                summaries.append(_to_summary(int(uid), parsed, unread="\Seen" not in flags))
+                summaries.append(_to_summary(int(uid), parsed, unread="\\Seen" not in flags))
             return summaries
         finally:
             with contextlib.suppress(Exception):
@@ -359,6 +360,183 @@ class MailClient:
 def _imap_quote(query: str) -> str:
     cleaned = query.replace("\\", " ").replace('"', " ").strip()
     return f'"{cleaned}"' if cleaned else '""'
+
+
+@dataclass(frozen=True, slots=True)
+class MailProbeStep:
+    """admin 邮件连接测试的单步结果；不含授权码等敏感值。"""
+
+    name: str
+    ok: bool
+    latency_ms: float
+    message: str
+    error_type: str | None = None
+
+
+class MailProbeAuthRejected(Exception):
+    """登录阶段被服务器主动断开连接。
+
+    QQ 邮箱对错误授权码、未开启 SMTP 服务或登录频率受限不返回 535，
+    而是直接关闭 SMTPS 连接（smtplib 抛 SMTPServerDisconnected）。若不
+    单独区分，admin 测试结果会误报成"连接失败"，把排查方向引到网络上。
+    """
+
+
+def _probe_secret(config: MailConfig) -> str | None:
+    if config.secret_value:
+        return config.secret_value
+    if config.secret_ref:
+        import os
+
+        return os.environ.get(config.secret_ref.removeprefix("env:"))
+    return None
+
+
+def _smtp_probe_sync(config: MailConfig, address: str, secret: str) -> float:
+    started = time.perf_counter()
+    if config.smtp_use_ssl:
+        server: smtplib.SMTP = smtplib.SMTP_SSL(
+            config.smtp_host, config.smtp_port, timeout=config.timeout_seconds
+        )
+    else:
+        server = smtplib.SMTP(
+            config.smtp_host, config.smtp_port, timeout=config.timeout_seconds
+        )
+    try:
+        if not config.smtp_use_ssl:
+            server.starttls()
+        try:
+            server.login(address, secret)
+        except smtplib.SMTPServerDisconnected as error:
+            raise MailProbeAuthRejected(str(error)) from error
+    finally:
+        with contextlib.suppress(Exception):
+            server.quit()
+    return (time.perf_counter() - started) * 1000
+
+
+def _imap_probe_sync(config: MailConfig, address: str, secret: str) -> float:
+    started = time.perf_counter()
+    client = IMAP4_SSL(config.imap_host, config.imap_port, timeout=config.timeout_seconds)
+    try:
+        client.login(address, secret)
+    finally:
+        with contextlib.suppress(Exception):
+            client.logout()
+    return (time.perf_counter() - started) * 1000
+
+
+def probe_mail_connection(config: MailConfig) -> list[MailProbeStep]:
+    """SMTP/IMAP 登录探测：只验证连接与授权码，不发送、不读取邮件。
+
+    面向 admin「测试连接」按钮：接受未保存的草稿配置，任何异常都折算成
+    失败步骤而不是抛出，授权码不进入 message。
+    """
+    steps: list[MailProbeStep] = []
+    address = config.address or ""
+    if not valid_address(address):
+        return [
+            MailProbeStep(
+                name="address",
+                ok=False,
+                latency_ms=0.0,
+                message="邮箱地址无效，请先填写正确地址",
+                error_type="address_invalid",
+            )
+        ]
+    started = time.perf_counter()
+    secret = _probe_secret(config)
+    if not secret:
+        return [
+            MailProbeStep(
+                name="secret",
+                ok=False,
+                latency_ms=(time.perf_counter() - started) * 1000,
+                message="授权码不可用（未填写或环境变量缺失）",
+                error_type="secret_unavailable",
+            )
+        ]
+    steps.append(
+        MailProbeStep(
+            name="secret",
+            ok=True,
+            latency_ms=(time.perf_counter() - started) * 1000,
+            message="授权码已解析",
+        )
+    )
+    smtp_started = time.perf_counter()
+    try:
+        latency = _smtp_probe_sync(config, address, secret)
+        steps.append(
+            MailProbeStep(
+                name="smtp_login",
+                ok=True,
+                latency_ms=latency,
+                message=f"SMTP {config.smtp_host}:{config.smtp_port} 登录成功",
+            )
+        )
+    except smtplib.SMTPAuthenticationError:
+        steps.append(
+            MailProbeStep(
+                name="smtp_login",
+                ok=False,
+                latency_ms=(time.perf_counter() - smtp_started) * 1000,
+                message="SMTP 认证被拒：授权码错误、SMTP 服务未开启或登录频率受限",
+                error_type="smtp_auth_failed",
+            )
+        )
+    except MailProbeAuthRejected:
+        steps.append(
+            MailProbeStep(
+                name="smtp_login",
+                ok=False,
+                latency_ms=(time.perf_counter() - smtp_started) * 1000,
+                message="SMTP 认证被拒：服务器在登录阶段断开（授权码错误、服务未开启或频率受限）",
+                error_type="smtp_auth_rejected",
+            )
+        )
+    except (smtplib.SMTPException, OSError) as error:
+        steps.append(
+            MailProbeStep(
+                name="smtp_login",
+                ok=False,
+                latency_ms=(time.perf_counter() - smtp_started) * 1000,
+                message=f"SMTP 连接失败：{type(error).__name__}",
+                error_type="smtp_connect_failed",
+            )
+        )
+    imap_started = time.perf_counter()
+    try:
+        latency = _imap_probe_sync(config, address, secret)
+        steps.append(
+            MailProbeStep(
+                name="imap_login",
+                ok=True,
+                latency_ms=latency,
+                message=f"IMAP {config.imap_host}:{config.imap_port} 登录成功",
+            )
+        )
+    except IMAP4.error:
+        steps.append(
+            MailProbeStep(
+                name="imap_login",
+                ok=False,
+                latency_ms=(time.perf_counter() - imap_started) * 1000,
+                message="IMAP 认证被拒：授权码错误、IMAP 服务未开启、账号异常或登录频率受限",
+                error_type="imap_auth_failed",
+            )
+        )
+    except (IMAP4.abort, OSError) as error:
+        steps.append(
+            MailProbeStep(
+                name="imap_login",
+                ok=False,
+                latency_ms=(time.perf_counter() - imap_started) * 1000,
+                message=f"IMAP 连接失败：{type(error).__name__}",
+                error_type="imap_connect_failed",
+            )
+        )
+    return steps
 
 
 def _flags_of(fetched: list[Any]) -> str:
